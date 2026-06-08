@@ -115,11 +115,14 @@ REACT_APP_API_URL=http://localhost:8080
 2. **Seed & Ingest Data** (Run locally in your host's Python environment):
    * **Execution Environment**: These scripts must be executed in a Python environment on your **local host terminal** (not inside the Docker containers). 
    * **Connection**: The scripts will connect to the database running inside the Docker container via `localhost:1433` using the credentials configured in [credentials.py](./DBIngest/login/credentials.py).
+   * **Test Data Info**:
+     * **Local Location**: The test dataset CSVs are located at [DB/data/airnow_meta_2025.csv](./DB/data/airnow_meta_2025.csv) (station metadata) and [DB/data/airnow_data_2025.csv](./DB/data/airnow_data_2025.csv) (hourly PM2.5 measurements).
+     * **Original Source**: Sourced from the **US EPA AirNow API** ([AirNow Program](https://www.airnow.gov/)). It represents hourly real-time PM2.5 observations across the US, Canada, and Mexico for 2025.
    * **Steps to run**:
      ```bash
      cd DBIngest
      python seed_metadata.py           # Seeds essential database lookup keys
-     python insert_airnow_2025.py     # Example: Loads and catalogs the AirNow dataset
+     python insert_airnow_2025.py     # Ingests and catalogs the AirNow test dataset
      ```
 3. **API Access**: The API will be available at `http://localhost:8080`.
 4. **UI Access**: The React dashboard will be accessible at `http://localhost:3000`.
