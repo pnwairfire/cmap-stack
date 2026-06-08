@@ -25,7 +25,28 @@ CMAP is structured into three main component areas:
 
 ---
 
-## 2. Tools & Requirements for Running Locally
+## 2. Repository & Project Structure
+
+The CMAP codebase is organized as a single top-level **stack orchestrator repository** that contains the configuration to run and link all parts of the application. The three core services and one accessory repository reside as subdirectories directly under this root level:
+
+```
+cmap/ (Stack Orchestrator Root)
+├── docker-compose.yml         # Container orchestrator
+├── DB/                        # Service 1: Database configuration and schemas
+├── cmap-node-api/             # Service 2: Backend API service
+├── cmap-react/                # Service 3: Frontend user interface
+└── DBIngest/                  # Accessory: Python-based data ingestion pipelines
+```
+
+* **Stack Orchestrator (Root)**: Manages overall configuration, local development dependencies, and orchestrates the dockerized environment.
+* **`DB` (Service)**: Contains files for setting up the MSSQL database container.
+* **`cmap-node-api` (Service)**: Houses the Node.js backend.
+* **`cmap-react` (Service)**: Houses the React frontend dashboard.
+* **`DBIngest` (Accessory)**: Holds Python scripts used to ingest and catalog data from external sources into the database.
+
+---
+
+## 3. Tools & Requirements for Running Locally
 
 To run the entire stack locally for development, ensure you have the following prerequisites installed on your system:
 
@@ -41,7 +62,7 @@ To run the entire stack locally for development, ensure you have the following p
 
 ---
 
-## 3. Environment Configuration & Developer Credentials
+## 4. Environment Configuration & Developer Credentials
 
 ### 3.1 Docker Compose Environment
 A top-level [docker-compose.yml](./docker-compose.yml) is provided at the root of the project to orchestrate all services. You can spin up the whole stack with:
@@ -106,7 +127,7 @@ REACT_APP_API_URL=http://localhost:8080
 
 ---
 
-## 4. Local Development Quickstart
+## 5. Local Development Quickstart
 
 1. **Spin up the Docker container network**:
    ```bash
