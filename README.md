@@ -38,11 +38,11 @@ cmap/ (Stack Orchestrator Root)
 └── DBIngest/                  # Accessory: Python-based data ingestion pipelines
 ```
 
-* **Stack Orchestrator (Root)**: Manages overall configuration, local development dependencies, and orchestrates the dockerized environment.
-* **`DB` (Service)**: Contains files for setting up the MSSQL database container.
-* **`cmap-node-api` (Service)**: Houses the Node.js backend.
-* **`cmap-react` (Service)**: Houses the React frontend dashboard.
-* **`DBIngest` (Accessory)**: Holds Python scripts used to ingest and catalog data from external sources into the database.
+* **Stack Orchestrator (Root)** ([pnwairfire/cmap-stack](https://github.com/pnwairfire/cmap-stack)): Manages overall configuration, local development dependencies, and orchestrates the dockerized environment.
+* **`DB` (Service)** ([pnwairfire/DB](https://github.com/pnwairfire/DB)): Contains files for setting up the MSSQL database container.
+* **`cmap-node-api` (Service)** ([pnwairfire/cmap-node-api](https://github.com/pnwairfire/cmap-node-api)): Houses the Node.js backend.
+* **`cmap-react` (Service)** ([pnwairfire/cmap-react](https://github.com/pnwairfire/cmap-react)): Houses the React frontend dashboard.
+* **`DBIngest` (Accessory)** ([simonscmap/DBIngest](https://github.com/simonscmap/DBIngest)): Holds Python scripts used to ingest and catalog data from external sources into the database.
 
 ---
 
