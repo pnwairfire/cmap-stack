@@ -63,3 +63,24 @@ logs
 # IDE / Editor configuration (optional, but good to include)
 .vscode/
 .idea/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+*.tfvars
+*.tfvars.json
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+*.tfplan
+tfplan
+tfplan.*
+*tfplan*
+
+# User specfied
+.agents/artifacts/
+.env

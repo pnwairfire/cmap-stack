@@ -10,9 +10,11 @@ Usage:
     python scratch/test_db_servers.py
 """
 
+import os
 import pyodbc
 
-conn = pyodbc.connect('DRIVER={ODBC Driver 18 for SQL Server};SERVER=localhost,1433;DATABASE=Opedia;UID=sa;PWD=StrongPassw0rd;TrustServerCertificate=yes')
+db_password = os.environ.get("MSSQL_SA_PASSWORD", "StrongPassw0rd")
+conn = pyodbc.connect(f'DRIVER={{ODBC Driver 18 for SQL Server}};SERVER=localhost,1433;DATABASE=Opedia;UID=sa;PWD={db_password};TrustServerCertificate=yes')
 cursor = conn.cursor()
 
 # Find any tables with 'Server' in them
