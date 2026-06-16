@@ -83,4 +83,5 @@ tfplan.*
 
 # User specfied
 .agents/artifacts/
+.agents/skills/
 .env
