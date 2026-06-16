@@ -1,3 +1,0 @@
-# AWS prod environment variables
-aws_db_password = "your_strong_password_here"
-jwt_secret      = "your_jwt_secret_here"

@@ -1,0 +1,97 @@
+name: Terraform CI
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'deploy/**'
+
+permissions:
+  id-token: write
+  contents: read
+  pull-requests: write
+
+jobs:
+  plan:
+    name: Terraform Plan
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        environment: [dev, prod]
+    
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: us-west-2
+          audience: sts.amazonaws.com
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.15.0
+
+      - name: Terraform Init
+        working-directory: deploy/environments/${{ matrix.environment }}
+        run: |
+          terraform init
+
+      - name: Terraform Format Check
+        working-directory: deploy/environments/${{ matrix.environment }}
+        run: |
+          terraform fmt -check -recursive ../../modules
+          terraform fmt -check
+
+      - name: Terraform Plan
+        id: plan
+        working-directory: deploy/environments/${{ matrix.environment }}
+        env:
+          TF_VAR_mssql_sa_password: ${{ secrets.DEV_MSSQL_SA_PASSWORD }}
+          TF_VAR_jwt_secret: ${{ secrets.JWT_SECRET }}
+          TF_VAR_aws_db_password: ${{ secrets.PROD_DB_PASSWORD }}
+          # Ensure skip_aws_checks is false in CI so it validates against AWS
+          TF_VAR_skip_aws_checks: false
+        run: |
+          terraform plan -no-color -out=tfplan
+          terraform show -no-color tfplan > plan_output.txt
+
+      - name: Post Plan to PR
+        uses: actions/github-script@v7
+        if: github.event_name == 'pull_request'
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const fs = require('fs');
+            const path = `deploy/environments/${{ matrix.environment }}/plan_output.txt`;
+            let plan = '';
+            try {
+              plan = fs.readFileSync(path, 'utf8');
+            } catch (err) {
+              plan = 'Error reading plan output.';
+            }
+            
+            // GitHub comment limit is 65536 characters
+            const limit = 60000;
+            if (plan.length > limit) {
+              plan = plan.substring(0, limit) + '\n\n... (plan truncated due to size limit)';
+            }
+
+            const output = `### Terraform Plan for **${{ matrix.environment }}**
+            
+            \`\`\`terraform
+            ${plan}
+            \`\`\`
+            
+            *Pusher: @${{ github.actor }}, Action: \`${{ github.event_name }}\`, Working Dir: \`deploy/environments/${{ matrix.environment }}\`*`;
+            
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: output
+            });

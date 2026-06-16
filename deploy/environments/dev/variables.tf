@@ -10,14 +10,22 @@ variable "aws_vpc_cidr" {
   default     = "10.0.0.0/16"
 }
 
+variable "jwt_secret" {
+  type        = string
+  description = "JWT secret used by the API service"
+  sensitive   = true
+}
+
 variable "mssql_sa_password" {
   type        = string
   description = "The SA password for the MSSQL database container"
   sensitive   = true
 }
 
-variable "jwt_secret" {
-  type        = string
-  description = "JWT secret used by the API service"
-  sensitive   = true
+variable "skip_aws_checks" {
+  type        = bool
+  description = "Skip AWS provider validation checks (useful for local dry-run plans)"
+  default     = false
 }
+
+
