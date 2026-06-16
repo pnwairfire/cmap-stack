@@ -1,3 +1,15 @@
+# ==============================================================================
+# Service: Database (cmap-db / MSSQL)
+# Description: Builds and runs a Microsoft SQL Server container to persist
+#              application data.
+# Ports: Exposed on host port 1433 (internal container port 1433).
+# Volumes: Mounts docker_volume.mssql_data for persistent database storage.
+# User Input:
+#   - var.mssql_sa_password: The System Administrator (SA) password. Must meet
+#     SQL Server complexity requirements.
+#     (Configure this in terraform.tfvars)
+# ==============================================================================
+
 # Database (MSSQL) Image & Container
 resource "docker_image" "db" {
   name = "cmap-db:latest"
@@ -20,7 +32,8 @@ resource "docker_container" "db" {
 
   env = [
     "ACCEPT_EULA=Y",
-    "MSSQL_SA_PASSWORD=${var.mssql_sa_password}"
+    "MSSQL_SA_PASSWORD=${var.mssql_sa_password}",
+    "MSSQL_MEMORY_LIMIT_MB=2048"
   ]
 
   volumes {
