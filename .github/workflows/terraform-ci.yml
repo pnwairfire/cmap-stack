@@ -5,7 +5,7 @@ on:
     branches:
       - main
     paths:
-      - 'deploy/**'
+      - "deploy/**"
 
 permissions:
   id-token: write
@@ -19,7 +19,7 @@ jobs:
     strategy:
       matrix:
         environment: [dev, prod]
-    
+
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -74,7 +74,7 @@ jobs:
             } catch (err) {
               plan = 'Error reading plan output.';
             }
-            
+
             // GitHub comment limit is 65536 characters
             const limit = 60000;
             if (plan.length > limit) {
@@ -82,13 +82,13 @@ jobs:
             }
 
             const output = `### Terraform Plan for **${{ matrix.environment }}**
-            
+
             \`\`\`terraform
             ${plan}
             \`\`\`
-            
+
             *Pusher: @${{ github.actor }}, Action: \`${{ github.event_name }}\`, Working Dir: \`deploy/environments/${{ matrix.environment }}\`*`;
-            
+
             github.rest.issues.createComment({
               issue_number: context.issue.number,
               owner: context.repo.owner,
