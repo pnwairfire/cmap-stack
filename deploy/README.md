@@ -10,8 +10,8 @@ Following HashiCorp best practices, CMAP now uses **Terraform Stacks** for deplo
 
 | Deployment Model | Directory | Engine | Target Platform | State Storage | Purpose |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Local** | [deploy/local](file:///home/robbl/repos/cmap/deploy/local) | Standard Terraform | Local Docker Daemon | Local file (`terraform.tfstate`) | Local development sandbox. |
-| **AWS Stacks** | [deploy/](file:///home/robbl/repos/cmap/deploy) | Terraform Stacks | AWS ECS / Fargate | HCP Terraform Native State | Multi-environment cloud deployment (**dev** and **prod**). |
+| **Local** | [deploy/local](local) | Standard Terraform | Local Docker Daemon | Local file (`terraform.tfstate`) | Local development sandbox. |
+| **AWS Stacks** | [deploy/](.) | Terraform Stacks | AWS ECS / Fargate | HCP Terraform Native State | Multi-environment cloud deployment (**dev** and **prod**). |
 
 ---
 
@@ -71,10 +71,10 @@ terraform destroy -auto-approve
 
 The AWS **Development (Dev)** and **Production (Prod)** environments are configured as deployments under the unified **Terraform Stack** orchestrator in the `deploy/` directory.
 
-Deployments are configured declaratively in [deployments.tfdeploy.hcl](file:///home/robbl/repos/cmap/deploy/deployments.tfdeploy.hcl).
+Deployments are configured declaratively in [deployments.tfdeploy.hcl](deployments.tfdeploy.hcl).
 
 ### Variable Configuration:
-Review input variables and update their values in [deployments.tfdeploy.hcl](file:///home/robbl/repos/cmap/deploy/deployments.tfdeploy.hcl) (e.g., database credentials, secrets, regions).
+Review input variables and update their values in [deployments.tfdeploy.hcl](deployments.tfdeploy.hcl) (e.g., database credentials, secrets, regions).
 
 ### Stacks Commands:
 
@@ -105,7 +105,7 @@ terraform stacks deployment-run approve-all-plans -deployment-run-id=<RUN_ID>
 
 ### 🗑️ Destroying a Stacks Deployment:
 In Terraform Stacks, you cannot run `terraform destroy` directly. To tear down a deployment:
-1. Open [deployments.tfdeploy.hcl](file:///home/robbl/repos/cmap/deploy/deployments.tfdeploy.hcl).
+1. Open [deployments.tfdeploy.hcl](deployments.tfdeploy.hcl).
 2. Set `destroy = true` inside the specific deployment block (e.g., `deployment "development"`).
 3. Upload the configuration:
    ```bash

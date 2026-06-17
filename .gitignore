@@ -86,3 +86,4 @@ tfplan.*
 .agents/skills/
 .env
 deploy/*/*.json
+data/*
