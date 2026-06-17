@@ -61,8 +61,8 @@ resource "null_resource" "seed_dev_user" {
 
   provisioner "local-exec" {
     command = <<EOF
-      echo "Waiting for SQL Server to start..."
-      until docker exec cmap_mssql /opt/mssql-tools/bin/sqlcmd -S localhost -U sa -P "${var.mssql_sa_password}" -Q "SELECT 1" >/dev/null 2>&1; do
+      echo "Waiting for SQL Server schema initialization..."
+      until docker exec cmap_mssql /opt/mssql-tools/bin/sqlcmd -S localhost -U sa -P "${var.mssql_sa_password}" -d Opedia -Q "SELECT 1 FROM tblUsers" >/dev/null 2>&1; do
         sleep 2
       done
       echo "SQL Server is ready. Seeding dev user..."
