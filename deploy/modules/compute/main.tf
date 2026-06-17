@@ -45,6 +45,19 @@ resource "aws_ecr_repository" "frontend" {
   }
 }
 
+resource "aws_ecr_repository" "ingest" {
+  name                 = var.environment == "prod" ? "cmap-ingest" : "cmap-ingest-dev"
+  image_tag_mutability = "MUTABLE"
+
+  image_scanning_configuration {
+    scan_on_push = true
+  }
+
+  tags = {
+    Name = var.environment == "prod" ? "cmap-ingest-registry" : "cmap-ingest-dev-registry"
+  }
+}
+
 # ------------------------------------------------------------------------------
 # 2. IAM Roles & Logging
 # ------------------------------------------------------------------------------
@@ -614,4 +627,43 @@ resource "aws_ecs_service" "frontend" {
     aws_lb_listener.http,
     aws_ecs_service.api
   ]
+}
+
+resource "aws_ecs_task_definition" "ingest" {
+  family                   = var.environment == "prod" ? "cmap-ingest" : "cmap-ingest-dev"
+  network_mode             = "awsvpc"
+  requires_compatibilities = ["FARGATE"]
+  cpu                      = "512"
+  memory                   = "2048"
+  execution_role_arn       = aws_iam_role.ecs_execution.arn
+  task_role_arn            = aws_iam_role.ecs_task.arn
+
+  container_definitions = jsonencode([
+    {
+      name      = "ingest"
+      image     = "${aws_ecr_repository.ingest.repository_url}:latest"
+      essential = true
+      environment = concat(
+        [
+          { name = "DB_SERVER", value = local.db_server },
+          { name = "DB_PORT", value = "1433" },
+          { name = "DB_USER", value = local.db_username }
+        ],
+        var.environment == "prod" ? [] : [
+          { name = "DB_PASSWORD", value = local.db_password }
+        ]
+      )
+      secrets = var.environment == "prod" ? [
+        { name = "DB_PASSWORD", valueFrom = aws_secretsmanager_secret.db_password[0].arn }
+      ] : null
+      logConfiguration = {
+        logDriver = "awslogs"
+        options = {
+          "awslogs-group"         = aws_cloudwatch_log_group.ecs.name
+          "awslogs-region"        = var.aws_region
+          "awslogs-stream-prefix" = "ingest"
+        }
+      }
+    }
+  ])
 }
