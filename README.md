@@ -159,7 +159,6 @@ REACT_APP_API_URL=http://localhost:8080
    * **Steps to run**:
      ```bash
      cd DBIngest
-     python seed_metadata.py           # Seeds essential database lookup keys
      python insert_airnow_2025.py     # Ingests and catalogs the AirNow test dataset
      ```
 3. **API Access**: The API will be available at `http://localhost:8080`.
