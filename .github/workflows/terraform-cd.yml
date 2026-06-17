@@ -8,6 +8,7 @@ on:
       - "v*"
     paths:
       - "deploy/**"
+  workflow_dispatch:
 
 permissions:
   id-token: write
