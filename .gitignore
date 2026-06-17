@@ -83,5 +83,6 @@ tfplan.*
 
 # User specfied
 .agents/artifacts/
-# .agents/skills/
+.agents/skills/
 .env
+deploy/*/*.json
