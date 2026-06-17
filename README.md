@@ -32,16 +32,18 @@ The CMAP codebase is organized as a single top-level **stack orchestrator reposi
 ```
 cmap/ (Stack Orchestrator Root)
 ├── docker-compose.yml         # Container orchestrator
+├── .env.example               # Template for root orchestrator environment variables
 ├── DB/                        # Service 1: Database configuration and schemas
-├── cmap-node-api/             # Service 2: Backend API service
-├── cmap-react/                # Service 3: Frontend user interface
+│   └── mssql/                 # MSSQL database setup & Docker files (Dockerfile, scripts)
+├── cmap-node-api/             # Service 2: Backend API service & Dockerfile
+├── cmap-react/                # Service 3: Frontend user interface & Dockerfile
 └── DBIngest/                  # Accessory: Python-based data ingestion pipelines
 ```
 
 * **Stack Orchestrator (Root)** ([pnwairfire/cmap-stack](https://github.com/pnwairfire/cmap-stack)): Manages overall configuration, local development dependencies, and orchestrates the dockerized environment.
-* **`DB` (Service)** ([pnwairfire/DB](https://github.com/pnwairfire/DB)): Contains files for setting up the MSSQL database container.
-* **`cmap-node-api` (Service)** ([pnwairfire/cmap-node-api](https://github.com/pnwairfire/cmap-node-api)): Houses the Node.js backend.
-* **`cmap-react` (Service)** ([pnwairfire/cmap-react](https://github.com/pnwairfire/cmap-react)): Houses the React frontend dashboard.
+* **`DB` (Service)** ([pnwairfire/DB](https://github.com/pnwairfire/DB)): Contains files for setting up the MSSQL database container, with its Dockerfile and initialization scripts located under `DB/mssql/`.
+* **`cmap-node-api` (Service)** ([pnwairfire/cmap-node-api](https://github.com/pnwairfire/cmap-node-api)): Houses the Node.js backend and its Dockerfile.
+* **`cmap-react` (Service)** ([pnwairfire/cmap-react](https://github.com/pnwairfire/cmap-react)): Houses the React frontend dashboard and its Dockerfile.
 * **`DBIngest` (Accessory)** ([simonscmap/DBIngest](https://github.com/simonscmap/DBIngest)): Holds Python scripts used to ingest and catalog data from external sources into the database.
 
 ---
@@ -64,14 +66,25 @@ To run the entire stack locally for development, ensure you have the following p
 
 ## 4. Environment Configuration & Developer Credentials
 
-### 3.1 Docker Compose Environment
-A top-level [docker-compose.yml](./docker-compose.yml) is provided at the root of the project to orchestrate all services. You can spin up the whole stack with:
+### 4.1 Root Environment Configuration (`.env`)
+Before spinning up the Docker containers, copy the root-level [.env.example](./.env.example) template to `.env` and set your credentials:
+```bash
+cp .env.example .env
+```
+Open the `.env` file and set the required variables:
+* `MSSQL_SA_PASSWORD`: A strong password for the MSSQL database (e.g., `your_strong_password_here`).
+* `JWT_SECRET`: A secure key used for signing JWT authentication tokens (e.g., `your_jwt_secret_here`).
+
+### 4.2 Docker Compose Environment
+A top-level [docker-compose.yml](./docker-compose.yml) is provided at the root of the project to orchestrate all services. The services will automatically consume the environment variables defined in the root `.env` file. 
+
+You can spin up the whole stack with:
 ```bash
 docker-compose up --build
 ```
 
-### 3.2 Backend API Environment Variables (`cmap-node-api/.env`)
-Create a [cmap-node-api/.env](./cmap-node-api/.env) file using [cmap-node-api/.env.example](./cmap-node-api/.env.example) as a guide. The local development credentials are pre-configured for the Docker MSSQL container:
+### 4.3 Backend API Environment Variables (`cmap-node-api/.env`)
+Create a [cmap-node-api/.env](./cmap-node-api/.env) file using [cmap-node-api/.env.example](./cmap-node-api/.env.example) as a guide. Set the values to match your local setup:
 
 ```ini
 # Backend Server Configuration
@@ -82,16 +95,16 @@ PORT=8080
 DB_SERVER=localhost
 DB_PORT=1433
 DB_READ_ONLY_USER=sa
-DB_READ_ONLY_PASSWORD=StrongPassw0rd
+DB_READ_ONLY_PASSWORD=your_strong_password_here
 DB_WRITE_USER=sa
-DB_WRITE_PASSWORD=StrongPassw0rd
+DB_WRITE_PASSWORD=your_strong_password_here
 
 # Secondary DB Server Fallbacks (mapped to local instance in dev)
 MARIANA_SERVER=localhost
 ROSSBY_SERVER=localhost
 
 # Token Keys
-JWT_SECRET=local-dev-jwt-secret-change-in-production
+JWT_SECRET=your_jwt_secret_here
 
 # Feature Flags & Logging
 LOG_LEVEL=info
@@ -100,24 +113,28 @@ DEBUG_USAGE_THROTTLE_MS=1000
 CLUSTER_CHUNK_MAX_ROWS=50000
 ```
 
-### 3.3 Ingestion Pipeline Credentials (`DBIngest/login/credentials.py`)
-Python scripts connect to the database using credentials defined in [credentials.py](./DBIngest/login/credentials.py). For local database access, use the following template:
+### 4.4 Ingestion Pipeline Credentials (`DBIngest/login/credentials.py`)
+Python scripts connect to the database using credentials defined in [credentials.py](./DBIngest/login/credentials.py). Copy the [.credentials.py.example](./DBIngest/login/credentials.py.example) template:
+```bash
+cp DBIngest/login/credentials.py.example DBIngest/login/credentials.py
+```
+And replace the password fields with the database password you configured:
 
 ```python
 # Credentials for Rainier database server
 usr_rainier = 'sa'
-psw_rainier = 'StrongPassw0rd'
+psw_rainier = 'your_strong_password_here'
 ip_rainier = 'localhost'
 port_rainier = '1433'
 
 # Credentials for Beast database server
 usr_beast = 'sa'
-psw_beast = 'StrongPassw0rd'
+psw_beast = 'your_strong_password_here'
 ip_beast = 'localhost'
 port_beast = '1433'
 ```
 
-### 3.4 Frontend React Configuration (`cmap-react/.env`)
+### 4.5 Frontend React Configuration (`cmap-react/.env`)
 The React application reads configuration from [cmap-react/.env](./cmap-react/.env):
 
 ```ini
@@ -142,7 +159,6 @@ REACT_APP_API_URL=http://localhost:8080
    * **Steps to run**:
      ```bash
      cd DBIngest
-     python seed_metadata.py           # Seeds essential database lookup keys
      python insert_airnow_2025.py     # Ingests and catalogs the AirNow test dataset
      ```
 3. **API Access**: The API will be available at `http://localhost:8080`.

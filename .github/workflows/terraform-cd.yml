@@ -1,0 +1,69 @@
+name: Terraform CD
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+    paths:
+      - "deploy/**"
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  setup:
+    name: Determine Environment
+    runs-on: ubuntu-latest
+    outputs:
+      environments: ${{ steps.select.outputs.environments }}
+    steps:
+      - id: select
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            echo "environments=[\"prod\"]" >> "$GITHUB_OUTPUT"
+          else
+            echo "environments=[\"dev\"]" >> "$GITHUB_OUTPUT"
+          fi
+
+  apply:
+    name: Terraform Apply
+    needs: setup
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        environment: ${{ fromJSON(needs.setup.outputs.environments) }}
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: us-west-2
+          audience: sts.amazonaws.com
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.15.0
+
+      - name: Terraform Init
+        working-directory: deploy/environments/${{ matrix.environment }}
+        run: |
+          terraform init
+
+      - name: Terraform Apply
+        working-directory: deploy/environments/${{ matrix.environment }}
+        env:
+          TF_VAR_mssql_sa_password: ${{ secrets.DEV_MSSQL_SA_PASSWORD }}
+          TF_VAR_jwt_secret: ${{ secrets.JWT_SECRET }}
+          TF_VAR_aws_db_password: ${{ secrets.PROD_DB_PASSWORD }}
+          # Ensure skip_aws_checks is false in CI so it executes against AWS
+          TF_VAR_skip_aws_checks: false
+        run: |
+          terraform apply -auto-approve

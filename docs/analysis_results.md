@@ -25,7 +25,7 @@ The provided files consist of:
 - **`airnow_data_2025.csv`**: A wide-format hourly time series dataset where rows are timestamps and columns are the unique `deviceDeploymentID`s containing `PM2.5` measurements.
 
 ### Custom Ingestion Script
-We created a high-performance, robust ingestion script: [insert_airnow_2025.py](file:///mnt/c/Users/robbl/repos/cmap/DBIngest/insert_airnow_2025.py). It executes the following steps:
+We created a high-performance, robust ingestion script: [insert_airnow_2025.py](../DBIngest/insert_airnow_2025.py). It executes the following steps:
 1. **Database Schema Setup**: Programmatically checks for and creates `tblAirNow_2025` and establishes a unique non-clustered index on `(time, lat, lon, depth)`.
 2. **Data Unpivoting (Melt)**: Standard CMAP observation tables use a long-format where each row is a discrete observation point. The script unpivots `airnow_data_2025.csv` from wide columns into a clean time-series structure `(time, lat, lon, depth = 0.0, deviceDeploymentID, pm25)` and filters out missing values (`NaN`).
 3. **High-Performance Ingestion**: Inserts data using `fast_executemany` in chunks of 100,000 rows to ensure fast execution.
@@ -73,7 +73,7 @@ Regional datasets must be associated with a region in `tblDataset_Regions` match
 ## 4. Summary of Database Connections
 
 To run the custom ingestion script locally, a connection file is created at:
-- **[credentials.py](file:///mnt/c/Users/robbl/repos/cmap/DBIngest/login/credentials.py)**
+- **[credentials.py](../DBIngest/login/credentials.py)**
 
 It uses the standard development credentials matching the Docker container's environment variables:
 ```python

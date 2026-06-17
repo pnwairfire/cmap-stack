@@ -1,3 +1,14 @@
+# ==============================================================================
+# Service: Node API (cmap-api)
+# Description: Builds and runs the Node.js API container which exposes endpoints
+#              for the React frontend.
+# Ports: Exposed on host port 8080 (internal container port 8080).
+# User Input:
+#   - var.mssql_sa_password: Used for database authentication.
+#   - var.jwt_secret: Used for signing/verifying JWT tokens.
+#   (Configure these in terraform.tfvars)
+# ==============================================================================
+
 # Node API Image & Container
 resource "docker_image" "api" {
   name = "cmap-api:latest"
@@ -50,11 +61,12 @@ resource "null_resource" "seed_dev_user" {
 
   provisioner "local-exec" {
     command = <<EOF
-      echo "Waiting for SQL Server to start..."
-      until docker exec cmap_mssql /opt/mssql-tools/bin/sqlcmd -S localhost -U sa -P "${var.mssql_sa_password}" -Q "SELECT 1" >/dev/null 2>&1; do
+      echo "Waiting for SQL Server schema initialization..."
+      until docker exec cmap_mssql /opt/mssql-tools/bin/sqlcmd -S localhost -U sa -P "${var.mssql_sa_password}" -d Opedia -Q "SELECT 1 FROM tblUsers" >/dev/null 2>&1; do
         sleep 2
       done
       echo "SQL Server is ready. Seeding dev user..."
+      docker cp ../../cmap-node-api/create_dev_user.js cmap_node_api:/app/create_dev_user.js
       docker exec cmap_node_api node create_dev_user.js
     EOF
   }
