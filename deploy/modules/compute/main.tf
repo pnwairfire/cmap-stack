@@ -22,6 +22,7 @@ resource "aws_ecs_cluster" "cmap" {
 resource "aws_ecr_repository" "api" {
   name                 = var.environment == "prod" ? "cmap-api" : "cmap-api-dev"
   image_tag_mutability = "MUTABLE"
+  force_delete         = true
 
   image_scanning_configuration {
     scan_on_push = true
@@ -35,6 +36,7 @@ resource "aws_ecr_repository" "api" {
 resource "aws_ecr_repository" "frontend" {
   name                 = var.environment == "prod" ? "cmap-frontend" : "cmap-frontend-dev"
   image_tag_mutability = "MUTABLE"
+  force_delete         = true
 
   image_scanning_configuration {
     scan_on_push = true
@@ -48,6 +50,7 @@ resource "aws_ecr_repository" "frontend" {
 resource "aws_ecr_repository" "ingest" {
   name                 = var.environment == "prod" ? "cmap-ingest" : "cmap-ingest-dev"
   image_tag_mutability = "MUTABLE"
+  force_delete         = true
 
   image_scanning_configuration {
     scan_on_push = true
