@@ -427,11 +427,12 @@ resource "aws_lb" "cmap" {
 }
 
 resource "aws_lb_target_group" "frontend" {
-  name        = var.environment == "prod" ? "cmap-frontend-tg" : "cmap-dev-frontend-tg"
-  port        = 80
-  protocol    = "HTTP"
-  vpc_id      = var.vpc_id
-  target_type = "ip"
+  name                 = var.environment == "prod" ? "cmap-frontend-tg" : "cmap-dev-frontend-tg"
+  port                 = 80
+  protocol             = "HTTP"
+  vpc_id               = var.vpc_id
+  target_type          = "ip"
+  deregistration_delay = var.environment == "prod" ? 300 : 15
 
   health_check {
     path                = "/"
@@ -444,11 +445,12 @@ resource "aws_lb_target_group" "frontend" {
 }
 
 resource "aws_lb_target_group" "api" {
-  name        = var.environment == "prod" ? "cmap-api-tg" : "cmap-dev-api-tg"
-  port        = 8080
-  protocol    = "HTTP"
-  vpc_id      = var.vpc_id
-  target_type = "ip"
+  name                 = var.environment == "prod" ? "cmap-api-tg" : "cmap-dev-api-tg"
+  port                 = 8080
+  protocol             = "HTTP"
+  vpc_id               = var.vpc_id
+  target_type          = "ip"
+  deregistration_delay = var.environment == "prod" ? 300 : 15
 
   health_check {
     path                = "/health"
