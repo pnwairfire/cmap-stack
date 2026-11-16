@@ -8,7 +8,7 @@ Whether deployed via **Standard Terraform** (in [deploy/environments](../deploy/
 
 ---
 
-## 📊 High-Level Comparison Table
+## High-Level Comparison Table
 
 | Architecture Component | Development (Dev) | Production (Prod) | Rationale / Contrast |
 | :--- | :--- | :--- | :--- |
@@ -26,7 +26,7 @@ Whether deployed via **Standard Terraform** (in [deploy/environments](../deploy/
 
 ---
 
-## 🔌 1. VPC & Networking Infrastructure
+## 1. VPC & Networking Infrastructure
 
 The networking layout differs significantly to balance cost against security.
 
@@ -48,7 +48,7 @@ The networking layout differs significantly to balance cost against security.
 
 ---
 
-## 🗄️ 2. Database Tier
+## 2. Database Tier
 
 The database engine, hosting model, and persistence mechanism are completely distinct.
 
@@ -82,7 +82,7 @@ Prod employs an enterprise-grade managed database for performance, automatic bac
 
 ---
 
-## 🔐 3. Security & Secrets Management
+## 3. Security & Secrets Management
 
 Secret storage and network perimeter security match typical enterprise patterns in Prod, but are simplified in Dev.
 
@@ -98,7 +98,7 @@ Secret storage and network perimeter security match typical enterprise patterns 
 
 ---
 
-## 🚢 4. Compute & Container Orchestration
+## 4. Compute & Container Orchestration
 
 Both environments utilize ECS Fargate and an Application Load Balancer, but with differences in network routing and resource tagging.
 
@@ -121,7 +121,7 @@ Both environments utilize ECS Fargate and an Application Load Balancer, but with
 
 ---
 
-## 🚀 5. CI/CD Operations & OIDC Authentication
+## 5. CI/CD Operations & OIDC Authentication
 
 CMAP utilizes three GitHub Actions workflows to automate and manage infrastructure:
 * **Terraform CI**: [terraform-ci.yml](../.github/workflows/terraform-ci.yml)
@@ -139,7 +139,7 @@ permissions:
 ```
 The workflow authenticates by passing the role-to-assume secret (e.g. `secrets.AWS_ROLE_ARN`) to the `aws-actions/configure-aws-credentials` action targeting the audience `sts.amazonaws.com`.
 
-### ⏱️ Chronological Flow of CI/CD Operations
+### Chronological Flow of CI/CD Operations
 
 ```mermaid
 sequenceDiagram
@@ -175,12 +175,12 @@ The chronological sequence of tasks performed during an execution is detailed be
 3. **Identity Token Generation**: The runner requests a cryptographically signed JWT token from the GitHub OIDC provider.
 4. **Token Assembly**: GitHub signs a token containing claims that describe the execution:
    * **Audience (`aud`)**: `sts.amazonaws.com`
-   * **Subject (`sub`)**: `repo:pnwairfire/cmap-stack:ref:refs/heads/main`
+   * **Subject (`sub`)**: `repo:pnwairfire@11236785/cmap-stack@1263170154:ref:refs/heads/main` (immutable subject) or `repo:pnwairfire/cmap-stack:ref:refs/heads/main` (legacy subject)
    * **Issuer (`iss`)**: `https://token.actions.githubusercontent.com`
 5. **Assume Role Challenge**: The runner contacts the AWS Security Token Service (STS) endpoint using `AssumeRoleWithWebIdentity`, presenting the OIDC JWT token and the AWS Role ARN stored in GitHub Secrets.
 6. **Signature & Claim Validation**: AWS STS validates:
    * That the token was signed by GitHub’s trusted certificate.
-   * That the repository matches the pattern `repo:pnwairfire/cmap-stack:*` defined in the IAM role trust policy.
+   * That the repository matches either `repo:pnwairfire@11236785/cmap-stack@1263170154:*` or `repo:pnwairfire/cmap-stack:*` defined in the IAM role trust policy.
 7. **Session Issuance**: AWS STS returns temporary AWS access credentials valid for up to 1 hour.
 8. **Terraform Setup**: The runner installs Terraform v1.15.0 and initializes the workspace backend (`deploy/environments/<environment>`).
 9. **Execution (Plan or Apply)**:

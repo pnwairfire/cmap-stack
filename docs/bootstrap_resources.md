@@ -11,7 +11,7 @@ All bootstrap resources are defined in:
 
 ---
 
-## 📊 Summary of Bootstrap Resources
+## Summary of Bootstrap Resources
 
 | Resource Type | Resource Name | Purpose | Critical Configuration |
 | :--- | :--- | :--- | :--- |
@@ -23,7 +23,7 @@ All bootstrap resources are defined in:
 
 ---
 
-## ⏱️ Step-by-Step Chronological Setup Flow
+## Step-by-Step Chronological Setup Flow
 
 Deploying the CMAP stack to AWS for the first time requires coordination. The ECS tasks depend on Docker images in ECR, but the ECR repositories themselves are created during environment deployment. To resolve this "chicken-and-egg" cycle, follow this step-by-step chronological roadmap.
 
@@ -46,7 +46,7 @@ graph TD
 
 ### Step 2: Provision Global Bootstrap Resources
 The global bootstrap resources establish remote state storage and federated trust (OIDC) between AWS and GitHub Actions.
-1. Review and configure the bootstrap input variables in [deploy/bootstrap/variables.tf](../deploy/bootstrap/variables.tf). Specifically ensure that `github_repository` matches your organization/repository format (e.g., `pnwairfire/cmap-stack`) and that `state_bucket_name` is globally unique.
+1. Review and configure the bootstrap input variables in [deploy/bootstrap/variables.tf](../deploy/bootstrap/variables.tf). Specifically ensure that `github_repository`, `github_org`, `github_org_id`, `github_repo`, and `github_repo_id` match your organization and repository identifiers (e.g., `pnwairfire@11236785/cmap-stack@1263170154` and `pnwairfire/cmap-stack`) and that `state_bucket_name` is globally unique.
 2. Navigate to the bootstrap configuration directory:
    ```bash
    cd deploy/bootstrap
@@ -62,7 +62,7 @@ The global bootstrap resources establish remote state storage and federated trus
 ---
 
 ### Step 3: Configure GitHub Repository Secrets
-To enable automated deployments via GitHub Actions, navigate to your repository on GitHub and go to **Settings** ➔ **Secrets and variables** ➔ **Actions**. Create the following repository secrets:
+To enable automated deployments via GitHub Actions, navigate to your repository on GitHub and go to **Settings** -> **Secrets and variables** -> **Actions**. Create the following repository secrets:
 
 | Secret Name | Value Description | Example / Recommended |
 | :--- | :--- | :--- |
@@ -188,7 +188,7 @@ Once the schema and lookup tables are initialized in SQL Server:
 
 ---
 
-## 🗄️ Deep Dive: Remote State Management
+## Deep Dive: Remote State Management
 
 To safely support collaborative team development and CI/CD pipelines, state must be stored in a shared, locked remote location instead of developers' local workstations.
 
@@ -206,7 +206,7 @@ To safely support collaborative team development and CI/CD pipelines, state must
 
 ---
 
-## 🔑 Deep Dive: Secure CI/CD Authentication (OIDC)
+## Deep Dive: Secure CI/CD Authentication (OIDC)
 
 CMAP employs modern token-based OpenID Connect (OIDC) authentication instead of storing long-lived AWS IAM User Access Keys in GitHub secrets.
 
@@ -233,7 +233,7 @@ sequenceDiagram
 * **Function**: The execution role that GitHub Actions assumes during CI/CD workflows to manage cloud resources.
 * **Trust Relationship Policy**: Configured using `sts:AssumeRoleWithWebIdentity` to allow credentials exchange only under strict conditions:
   * **Audience Check**: The token request must be targeted at `sts.amazonaws.com`.
-  * **Repository Constraint**: The request subject (`sub`) must match `repo:pnwairfire/cmap-stack:*`. This ensures that only runners executing workflows inside the authorized CMAP GitHub repository can assume the role.
+  * **Repository Constraint**: The request subject (`sub`) must match either the immutable numeric ID pattern `repo:pnwairfire@11236785/cmap-stack@1263170154:*` or the legacy path pattern `repo:pnwairfire/cmap-stack:*`. This ensures that only runners executing workflows inside the authorized CMAP GitHub repository can assume the role, both before and after `use_immutable_subject` is enabled.
 * **Privileges (`aws_iam_role_policy_attachment.github_actions_admin`)**:
   * By default, it attaches `AdministratorAccess` to facilitate full platform provisioning (VPC, Fargate, ALB, EFS, RDS, IAM).
   * > [!TIP]
