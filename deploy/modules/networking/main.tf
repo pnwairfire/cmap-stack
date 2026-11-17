@@ -148,8 +148,19 @@ resource "aws_vpc_endpoint" "logs" {
   security_group_ids  = [aws_security_group.ecs.id]
 }
 
-# Public Load Balancer Security Group
+resource "aws_vpc_endpoint" "secretsmanager" {
+  count               = var.create_vpc_endpoints ? 1 : 0
+  vpc_id              = aws_vpc.cmap.id
+  service_name        = "com.amazonaws.${var.aws_region}.secretsmanager"
+  vpc_endpoint_type   = "Interface"
+  subnet_ids          = [aws_subnet.private_1[0].id, aws_subnet.private_2[0].id]
+  private_dns_enabled = true
+  security_group_ids  = [aws_security_group.ecs.id]
+}
+
+# Public Load Balancer Security Group (only created when ALB/web stack is enabled)
 resource "aws_security_group" "alb" {
+  count       = var.enable_alb ? 1 : 0
   name        = var.environment == "prod" ? "cmap-alb-sg" : "cmap-dev-alb-sg"
   description = var.environment == "prod" ? "Controls access to the ALB" : "Allows public web access to the ALB"
   vpc_id      = aws_vpc.cmap.id
@@ -176,26 +187,32 @@ resource "aws_security_group" "alb" {
 # ECS Tasks Security Group
 resource "aws_security_group" "ecs" {
   name        = var.environment == "prod" ? "cmap-ecs-tasks-sg" : "cmap-dev-ecs-sg"
-  description = var.environment == "prod" ? "Allow inbound traffic from the ALB only" : "Security group for Fargate tasks"
+  description = var.environment == "prod" ? "Security group for Fargate tasks" : "Security group for Fargate tasks"
   vpc_id      = aws_vpc.cmap.id
 
-  # Inbound HTTP (Frontend) from ALB
-  ingress {
-    protocol        = "tcp"
-    from_port       = 80
-    to_port         = 80
-    security_groups = [aws_security_group.alb.id]
+  # Inbound HTTP (Frontend) from ALB when enabled
+  dynamic "ingress" {
+    for_each = var.enable_alb ? [1] : []
+    content {
+      protocol        = "tcp"
+      from_port       = 80
+      to_port         = 80
+      security_groups = [aws_security_group.alb[0].id]
+    }
   }
 
-  # Inbound API from ALB
-  ingress {
-    protocol        = "tcp"
-    from_port       = 8080
-    to_port         = 8080
-    security_groups = [aws_security_group.alb.id]
+  # Inbound API from ALB when enabled
+  dynamic "ingress" {
+    for_each = var.enable_alb ? [1] : []
+    content {
+      protocol        = "tcp"
+      from_port       = 8080
+      to_port         = 8080
+      security_groups = [aws_security_group.alb[0].id]
+    }
   }
 
-  # Allow task-to-task traffic (including API connecting to MSSQL on port 1433)
+  # Allow task-to-task traffic (including API connecting to MSSQL on port 1433 and VPC endpoints on 443)
   ingress {
     protocol  = "-1"
     from_port = 0

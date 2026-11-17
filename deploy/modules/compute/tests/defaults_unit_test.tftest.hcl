@@ -28,7 +28,7 @@ run "test_dev_defaults" {
   }
 
   assert {
-    condition     = aws_ecr_repository.api.name == "cmap-api-dev"
+    condition     = length(aws_ecr_repository.api) == 1 && aws_ecr_repository.api[0].name == "cmap-api-dev"
     error_message = "Dev API ECR repository should have the dev name"
   }
 
@@ -42,9 +42,11 @@ run "test_prod_defaults" {
   command = plan
 
   variables {
-    environment     = "prod"
-    private_subnets = ["subnet-789", "subnet-012"]
-    aws_db_password = "dummy-db-password-123!"
+    environment      = "prod"
+    enable_web_stack = false
+    private_subnets  = ["subnet-789", "subnet-012"]
+    aws_db_password  = "dummy-db-password-123!"
+    uw_allowed_cidrs = ["128.95.0.0/16"]
   }
 
   assert {
@@ -53,12 +55,12 @@ run "test_prod_defaults" {
   }
 
   assert {
-    condition     = aws_ecr_repository.api.name == "cmap-api"
-    error_message = "Prod API ECR repository should have the prod name"
+    condition     = length(aws_ecr_repository.api) == 0
+    error_message = "Prod DB-only deployment should not create API ECR repository"
   }
 
   assert {
-    condition     = length(aws_db_instance.mssql) == 1
-    error_message = "RDS SQL Server instance should be created in prod environment"
+    condition     = length(aws_db_instance.mssql) == 1 && aws_db_instance.mssql[0].storage_encrypted == true && aws_db_instance.mssql[0].deletion_protection == true
+    error_message = "Hardened RDS SQL Server instance should be created in prod environment"
   }
 }

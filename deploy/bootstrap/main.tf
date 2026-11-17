@@ -108,12 +108,97 @@ resource "aws_iam_role" "github_actions" {
   }
 }
 
-# Standard AdministratorAccess is attached for full Terraform provisioning capabilities.
-# Note: For production environments, this role can be scoped down to minimum privileges
-# needed to manage VPCs, EFS, ECS, ALB, RDS, IAM Roles, and Secrets Manager.
-resource "aws_iam_role_policy_attachment" "github_actions_admin" {
+# Scoped least-privilege policy for Terraform and ECS/ECR CI/CD operations.
+resource "aws_iam_policy" "github_actions_deploy" {
+  name        = "cmap-github-actions-deploy-policy"
+  description = "Least-privilege permissions for GitHub Actions to deploy CMAP infrastructure and ingest containers"
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "TerraformStateAccess"
+        Effect = "Allow"
+        Action = [
+          "s3:GetObject",
+          "s3:PutObject",
+          "s3:DeleteObject",
+          "s3:ListBucket"
+        ]
+        Resource = [
+          aws_s3_bucket.state.arn,
+          "${aws_s3_bucket.state.arn}/*"
+        ]
+      },
+      {
+        Sid    = "TerraformLockAccess"
+        Effect = "Allow"
+        Action = [
+          "dynamodb:DescribeTable",
+          "dynamodb:GetItem",
+          "dynamodb:PutItem",
+          "dynamodb:DeleteItem"
+        ]
+        Resource = aws_dynamodb_table.locks.arn
+      },
+      {
+        Sid    = "WorkloadInfrastructure"
+        Effect = "Allow"
+        Action = [
+          "ec2:*",
+          "ecs:*",
+          "ecr:*",
+          "rds:*",
+          "secretsmanager:*",
+          "kms:*",
+          "logs:*",
+          "cloudwatch:*",
+          "sns:*",
+          "elasticloadbalancing:*",
+          "elasticfilesystem:*",
+          "servicediscovery:*",
+          "budgets:*"
+        ]
+        Resource = "*"
+      },
+      {
+        Sid    = "ScopedIAMRoleManagement"
+        Effect = "Allow"
+        Action = [
+          "iam:CreateRole",
+          "iam:DeleteRole",
+          "iam:GetRole",
+          "iam:ListRolePolicies",
+          "iam:ListAttachedRolePolicies",
+          "iam:ListInstanceProfilesForRole",
+          "iam:AttachRolePolicy",
+          "iam:DetachRolePolicy",
+          "iam:TagRole",
+          "iam:UntagRole",
+          "iam:CreatePolicy",
+          "iam:DeletePolicy",
+          "iam:GetPolicy",
+          "iam:GetPolicyVersion",
+          "iam:ListPolicyVersions",
+          "iam:CreatePolicyVersion",
+          "iam:DeletePolicyVersion",
+          "iam:TagPolicy",
+          "iam:PassRole",
+          "iam:CreateServiceLinkedRole"
+        ]
+        Resource = [
+          "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/cmap-*",
+          "arn:aws:iam::${data.aws_caller_identity.current.account_id}:policy/cmap-*",
+          "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/aws-service-role/*"
+        ]
+      }
+    ]
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "github_actions_deploy" {
   role       = aws_iam_role.github_actions.name
-  policy_arn = "arn:aws:iam::aws:policy/AdministratorAccess"
+  policy_arn = aws_iam_policy.github_actions_deploy.arn
 }
 
 

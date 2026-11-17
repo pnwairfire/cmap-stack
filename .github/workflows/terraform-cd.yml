@@ -36,6 +36,7 @@ jobs:
     strategy:
       matrix:
         environment: ${{ fromJSON(needs.setup.outputs.environments) }}
+    environment: ${{ matrix.environment }}
 
     steps:
       - name: Checkout Code
@@ -64,6 +65,8 @@ jobs:
           TF_VAR_mssql_sa_password: ${{ secrets.DEV_MSSQL_SA_PASSWORD }}
           TF_VAR_jwt_secret: ${{ secrets.JWT_SECRET }}
           TF_VAR_aws_db_password: ${{ secrets.PROD_DB_PASSWORD }}
+          TF_VAR_uw_allowed_cidrs: ${{ vars.UW_ALLOWED_CIDRS || '[]' }}
+          TF_VAR_alert_email: ${{ vars.ALERT_EMAIL || '' }}
           # Ensure skip_aws_checks is false in CI so it executes against AWS
           TF_VAR_skip_aws_checks: false
         run: |

@@ -14,12 +14,30 @@ locals {
 resource "aws_ecs_cluster" "cmap" {
   name = var.environment == "prod" ? "cmap-ecs-cluster" : "cmap-dev-ecs-cluster"
 
+  setting {
+    name  = "containerInsights"
+    value = "enabled"
+  }
+
   tags = {
     Name = var.environment == "prod" ? "cmap-ecs-cluster" : "cmap-dev-ecs-cluster"
   }
 }
 
+resource "aws_ecs_cluster_capacity_providers" "cmap" {
+  cluster_name = aws_ecs_cluster.cmap.name
+
+  capacity_providers = ["FARGATE", "FARGATE_SPOT"]
+
+  default_capacity_provider_strategy {
+    base              = 0
+    weight            = 1
+    capacity_provider = var.environment == "prod" ? "FARGATE" : "FARGATE_SPOT"
+  }
+}
+
 resource "aws_ecr_repository" "api" {
+  count                = var.enable_web_stack ? 1 : 0
   name                 = var.environment == "prod" ? "cmap-api" : "cmap-api-dev"
   image_tag_mutability = "MUTABLE"
   force_delete         = true
@@ -34,6 +52,7 @@ resource "aws_ecr_repository" "api" {
 }
 
 resource "aws_ecr_repository" "frontend" {
+  count                = var.enable_web_stack ? 1 : 0
   name                 = var.environment == "prod" ? "cmap-frontend" : "cmap-frontend-dev"
   image_tag_mutability = "MUTABLE"
   force_delete         = true
@@ -49,8 +68,8 @@ resource "aws_ecr_repository" "frontend" {
 
 resource "aws_ecr_repository" "ingest" {
   name                 = var.environment == "prod" ? "cmap-ingest" : "cmap-ingest-dev"
-  image_tag_mutability = "MUTABLE"
-  force_delete         = true
+  image_tag_mutability = var.environment == "prod" ? "IMMUTABLE" : "MUTABLE"
+  force_delete         = var.environment == "prod" ? false : true
 
   image_scanning_configuration {
     scan_on_push = true
@@ -61,13 +80,47 @@ resource "aws_ecr_repository" "ingest" {
   }
 }
 
+resource "aws_ecr_lifecycle_policy" "ingest" {
+  repository = aws_ecr_repository.ingest.name
+
+  policy = jsonencode({
+    rules = [
+      {
+        rulePriority = 1
+        description  = "Expire untagged images older than 7 days"
+        selection = {
+          tagStatus   = "untagged"
+          countType   = "sinceImagePushed"
+          countUnit   = "days"
+          countNumber = 7
+        }
+        action = {
+          type = "expire"
+        }
+      },
+      {
+        rulePriority = 2
+        description  = "Keep last 10 tagged ingest images"
+        selection = {
+          tagStatus   = "any"
+          countType   = "imageCountMoreThan"
+          countNumber = 10
+        }
+        action = {
+          type = "expire"
+        }
+      }
+    ]
+  })
+}
+
 # ------------------------------------------------------------------------------
 # 2. IAM Roles & Logging
 # ------------------------------------------------------------------------------
 
 resource "aws_cloudwatch_log_group" "ecs" {
   name              = var.environment == "prod" ? "/ecs/cmap" : "/ecs/cmap-dev"
-  retention_in_days = var.environment == "prod" ? 7 : 3
+  retention_in_days = var.environment == "prod" ? 30 : 7
 }
 
 resource "aws_iam_role" "ecs_execution" {
@@ -99,18 +152,29 @@ resource "aws_iam_policy" "ecs_secrets_policy" {
 
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [
-      {
-        Effect = "Allow"
-        Action = [
-          "secretsmanager:GetSecretValue"
-        ]
-        Resource = [
-          aws_secretsmanager_secret.db_password[0].arn,
-          aws_secretsmanager_secret.jwt_secret[0].arn
-        ]
-      }
-    ]
+    Statement = concat(
+      [
+        {
+          Effect = "Allow"
+          Action = [
+            "secretsmanager:GetSecretValue"
+          ]
+          Resource = concat(
+            [aws_secretsmanager_secret.db_password[0].arn],
+            var.enable_web_stack ? [aws_secretsmanager_secret.jwt_secret[0].arn] : []
+          )
+        }
+      ],
+      var.rds_storage_encrypted ? [
+        {
+          Effect = "Allow"
+          Action = [
+            "kms:Decrypt"
+          ]
+          Resource = [aws_kms_key.rds[0].arn]
+        }
+      ] : []
+    )
   })
 }
 
@@ -325,20 +389,88 @@ resource "aws_ecs_service" "db" {
 }
 
 # ------------------------------------------------------------------------------
-# 4. Production-only Resources (RDS SQL Server Database)
+# 4. Production-only Resources (RDS SQL Server Database, KMS, Monitoring, Alerts)
 # ------------------------------------------------------------------------------
+
+resource "aws_kms_key" "rds" {
+  count                   = var.environment == "prod" && var.rds_storage_encrypted ? 1 : 0
+  description             = "KMS key for CMAP production RDS, Performance Insights, Secrets Manager, and SNS"
+  enable_key_rotation     = true
+  deletion_window_in_days = 30
+
+  tags = {
+    Name = "cmap-prod-rds-kms"
+  }
+}
+
+resource "aws_kms_alias" "rds" {
+  count         = var.environment == "prod" && var.rds_storage_encrypted ? 1 : 0
+  name          = "alias/cmap-prod-rds"
+  target_key_id = aws_kms_key.rds[0].key_id
+}
+
+resource "aws_db_parameter_group" "mssql" {
+  count  = var.environment == "prod" ? 1 : 0
+  name   = "cmap-prod-mssql-ex-15"
+  family = "sqlserver-ex-15.0"
+
+  parameter {
+    name  = "rds.force_ssl"
+    value = "1"
+  }
+
+  tags = {
+    Name = "cmap-prod-mssql-params"
+  }
+}
+
+resource "aws_iam_role" "rds_enhanced_monitoring" {
+  count = var.environment == "prod" ? 1 : 0
+  name  = "cmap-prod-rds-monitoring-role"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Action = "sts:AssumeRole"
+        Effect = "Allow"
+        Principal = {
+          Service = "monitoring.rds.amazonaws.com"
+        }
+      }
+    ]
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "rds_enhanced_monitoring" {
+  count      = var.environment == "prod" ? 1 : 0
+  role       = aws_iam_role.rds_enhanced_monitoring[0].name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonRDSEnhancedMonitoringRole"
+}
 
 resource "aws_security_group" "db" {
   count       = var.environment == "prod" ? 1 : 0
   name        = "cmap-db-sg"
-  description = "Allows database access from ECS tasks"
+  description = "Allows SQL Server (1433) access from ECS tasks and allowlisted UW CMAP CIDRs"
   vpc_id      = var.vpc_id
 
   ingress {
+    description     = "MSSQL from ECS tasks"
     protocol        = "tcp"
     from_port       = 1433
     to_port         = 1433
     security_groups = [var.ecs_sg_id]
+  }
+
+  dynamic "ingress" {
+    for_each = length(var.uw_allowed_cidrs) > 0 ? [1] : []
+    content {
+      description = "MSSQL from allowlisted UW CMAP API CIDRs"
+      protocol    = "tcp"
+      from_port   = 1433
+      to_port     = 1433
+      cidr_blocks = var.uw_allowed_cidrs
+    }
   }
 
   egress {
@@ -356,7 +488,7 @@ resource "aws_security_group" "db" {
 resource "aws_db_subnet_group" "cmap" {
   count      = var.environment == "prod" ? 1 : 0
   name       = "cmap-db-subnet-group"
-  subnet_ids = var.private_subnets
+  subnet_ids = var.public_subnets
 
   tags = {
     Name = "CMAP DB Subnet Group"
@@ -364,20 +496,30 @@ resource "aws_db_subnet_group" "cmap" {
 }
 
 resource "aws_db_instance" "mssql" {
-  count                  = var.environment == "prod" ? 1 : 0
-  identifier             = "cmap-db-instance"
-  engine                 = "sqlserver-ex"
-  engine_version         = "15.00.4073.23.v1"
-  instance_class         = "db.t3.medium"
-  allocated_storage      = 20
-  max_allocated_storage  = 100
-  storage_type           = "gp2"
-  username               = var.aws_db_username
-  password               = var.aws_db_password
-  db_subnet_group_name   = aws_db_subnet_group.cmap[0].name
-  vpc_security_group_ids = [aws_security_group.db[0].id]
-  skip_final_snapshot    = true
-  publicly_accessible    = false
+  count                           = var.environment == "prod" ? 1 : 0
+  identifier                      = "cmap-db-instance"
+  engine                          = "sqlserver-ex"
+  engine_version                  = "15.00.4073.23.v1"
+  instance_class                  = "db.t3.medium"
+  allocated_storage               = 20
+  max_allocated_storage           = 100
+  storage_type                    = "gp3"
+  storage_encrypted               = var.rds_storage_encrypted
+  kms_key_id                      = var.rds_storage_encrypted ? aws_kms_key.rds[0].arn : null
+  username                        = var.aws_db_username
+  password                        = var.aws_db_password
+  db_subnet_group_name            = aws_db_subnet_group.cmap[0].name
+  vpc_security_group_ids          = [aws_security_group.db[0].id]
+  parameter_group_name            = aws_db_parameter_group.mssql[0].name
+  publicly_accessible             = true
+  deletion_protection             = true
+  skip_final_snapshot             = false
+  final_snapshot_identifier       = "cmap-db-instance-final-snapshot"
+  backup_retention_period         = 30
+  performance_insights_enabled    = true
+  performance_insights_kms_key_id = var.rds_storage_encrypted ? aws_kms_key.rds[0].arn : null
+  monitoring_interval             = 60
+  monitoring_role_arn             = aws_iam_role.rds_enhanced_monitoring[0].arn
 
   tags = {
     Name = "cmap-db-rds"
@@ -389,7 +531,8 @@ resource "aws_db_instance" "mssql" {
 resource "aws_secretsmanager_secret" "db_password" {
   count                   = var.environment == "prod" ? 1 : 0
   name                    = "cmap-prod-db-password"
-  recovery_window_in_days = 0
+  recovery_window_in_days = 30
+  kms_key_id              = var.rds_storage_encrypted ? aws_kms_key.rds[0].arn : null
 }
 
 resource "aws_secretsmanager_secret_version" "db_password" {
@@ -399,22 +542,108 @@ resource "aws_secretsmanager_secret_version" "db_password" {
 }
 
 resource "aws_secretsmanager_secret" "jwt_secret" {
-  count                   = var.environment == "prod" ? 1 : 0
+  count                   = var.environment == "prod" && var.enable_web_stack ? 1 : 0
   name                    = "cmap-prod-jwt-secret"
-  recovery_window_in_days = 0
+  recovery_window_in_days = 30
 }
 
 resource "aws_secretsmanager_secret_version" "jwt_secret" {
-  count         = var.environment == "prod" ? 1 : 0
+  count         = var.environment == "prod" && var.enable_web_stack ? 1 : 0
   secret_id     = aws_secretsmanager_secret.jwt_secret[0].id
   secret_string = var.jwt_secret
 }
 
+# CloudWatch Alarms & SNS Notifications (Production)
+resource "aws_sns_topic" "alerts" {
+  count             = var.environment == "prod" ? 1 : 0
+  name              = "cmap-prod-db-alerts"
+  kms_master_key_id = "alias/aws/sns"
+}
+
+resource "aws_sns_topic_subscription" "alerts_email" {
+  count     = var.environment == "prod" && var.alert_email != "" ? 1 : 0
+  topic_arn = aws_sns_topic.alerts[0].arn
+  protocol  = "email"
+  endpoint  = var.alert_email
+}
+
+resource "aws_cloudwatch_metric_alarm" "rds_free_storage_low" {
+  count               = var.environment == "prod" ? 1 : 0
+  alarm_name          = "cmap-prod-rds-free-storage-low"
+  comparison_operator = "LessThanThreshold"
+  evaluation_periods  = 2
+  metric_name         = "FreeStorageSpace"
+  namespace           = "AWS/RDS"
+  period              = 300
+  statistic           = "Average"
+  threshold           = 3221225472 # 3 GB
+  alarm_description   = "RDS free storage space below 3 GB (monitor Express 10 GB DB cap and allocated storage)"
+  alarm_actions       = [aws_sns_topic.alerts[0].arn]
+
+  dimensions = {
+    DBInstanceIdentifier = aws_db_instance.mssql[0].identifier
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "rds_cpu_high" {
+  count               = var.environment == "prod" ? 1 : 0
+  alarm_name          = "cmap-prod-rds-cpu-high"
+  comparison_operator = "GreaterThanThreshold"
+  evaluation_periods  = 3
+  metric_name         = "CPUUtilization"
+  namespace           = "AWS/RDS"
+  period              = 300
+  statistic           = "Average"
+  threshold           = 80
+  alarm_description   = "RDS CPU utilization above 80%"
+  alarm_actions       = [aws_sns_topic.alerts[0].arn]
+
+  dimensions = {
+    DBInstanceIdentifier = aws_db_instance.mssql[0].identifier
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "rds_connections_high" {
+  count               = var.environment == "prod" ? 1 : 0
+  alarm_name          = "cmap-prod-rds-connections-high"
+  comparison_operator = "GreaterThanThreshold"
+  evaluation_periods  = 2
+  metric_name         = "DatabaseConnections"
+  namespace           = "AWS/RDS"
+  period              = 300
+  statistic           = "Average"
+  threshold           = 100
+  alarm_description   = "RDS active database connections above 100"
+  alarm_actions       = [aws_sns_topic.alerts[0].arn]
+
+  dimensions = {
+    DBInstanceIdentifier = aws_db_instance.mssql[0].identifier
+  }
+}
+
+resource "aws_budgets_budget" "prod_monthly" {
+  count        = var.environment == "prod" && var.alert_email != "" ? 1 : 0
+  name         = "cmap-prod-monthly-budget"
+  budget_type  = "COST"
+  limit_amount = "75"
+  limit_unit   = "USD"
+  time_unit    = "MONTHLY"
+
+  notification {
+    comparison_operator        = "GREATER_THAN"
+    threshold                  = 80
+    threshold_type             = "PERCENTAGE"
+    notification_type          = "FORECASTED"
+    subscriber_email_addresses = [var.alert_email]
+  }
+}
+
 # ------------------------------------------------------------------------------
-# 5. Application Load Balancer
+# 5. Application Load Balancer (only created when enable_web_stack is true)
 # ------------------------------------------------------------------------------
 
 resource "aws_lb" "cmap" {
+  count              = var.enable_web_stack ? 1 : 0
   name               = var.environment == "prod" ? "cmap-alb" : "cmap-dev-alb"
   internal           = false
   load_balancer_type = "application"
@@ -427,6 +656,7 @@ resource "aws_lb" "cmap" {
 }
 
 resource "aws_lb_target_group" "frontend" {
+  count                = var.enable_web_stack ? 1 : 0
   name                 = var.environment == "prod" ? "cmap-frontend-tg" : "cmap-dev-frontend-tg"
   port                 = 80
   protocol             = "HTTP"
@@ -445,6 +675,7 @@ resource "aws_lb_target_group" "frontend" {
 }
 
 resource "aws_lb_target_group" "api" {
+  count                = var.enable_web_stack ? 1 : 0
   name                 = var.environment == "prod" ? "cmap-api-tg" : "cmap-dev-api-tg"
   port                 = 8080
   protocol             = "HTTP"
@@ -463,23 +694,25 @@ resource "aws_lb_target_group" "api" {
 }
 
 resource "aws_lb_listener" "http" {
-  load_balancer_arn = aws_lb.cmap.arn
+  count             = var.enable_web_stack ? 1 : 0
+  load_balancer_arn = aws_lb.cmap[0].arn
   port              = "80"
   protocol          = "HTTP"
 
   default_action {
     type             = "forward"
-    target_group_arn = aws_lb_target_group.frontend.arn
+    target_group_arn = aws_lb_target_group.frontend[0].arn
   }
 }
 
 resource "aws_lb_listener_rule" "api_routing" {
-  listener_arn = aws_lb_listener.http.arn
+  count        = var.enable_web_stack ? 1 : 0
+  listener_arn = aws_lb_listener.http[0].arn
   priority     = 10
 
   action {
     type             = "forward"
-    target_group_arn = aws_lb_target_group.api.arn
+    target_group_arn = aws_lb_target_group.api[0].arn
   }
 
   condition {
@@ -494,6 +727,7 @@ resource "aws_lb_listener_rule" "api_routing" {
 # ------------------------------------------------------------------------------
 
 resource "aws_ecs_task_definition" "api" {
+  count                    = var.enable_web_stack ? 1 : 0
   family                   = var.environment == "prod" ? "cmap-api" : "cmap-api-dev"
   network_mode             = "awsvpc"
   requires_compatibilities = ["FARGATE"]
@@ -505,7 +739,7 @@ resource "aws_ecs_task_definition" "api" {
   container_definitions = jsonencode([
     {
       name      = "api"
-      image     = "${aws_ecr_repository.api.repository_url}:latest"
+      image     = "${aws_ecr_repository.api[0].repository_url}:latest"
       essential = true
       portMappings = [
         {
@@ -548,11 +782,17 @@ resource "aws_ecs_task_definition" "api" {
 }
 
 resource "aws_ecs_service" "api" {
+  count           = var.enable_web_stack ? 1 : 0
   name            = "cmap-api-service"
   cluster         = aws_ecs_cluster.cmap.id
-  task_definition = aws_ecs_task_definition.api.arn
+  task_definition = aws_ecs_task_definition.api[0].arn
   desired_count   = 1
   launch_type     = "FARGATE"
+
+  deployment_circuit_breaker {
+    enable   = true
+    rollback = true
+  }
 
   network_configuration {
     security_groups  = [var.ecs_sg_id]
@@ -561,7 +801,7 @@ resource "aws_ecs_service" "api" {
   }
 
   load_balancer {
-    target_group_arn = aws_lb_target_group.api.arn
+    target_group_arn = aws_lb_target_group.api[0].arn
     container_name   = "api"
     container_port   = 8080
   }
@@ -574,6 +814,7 @@ resource "aws_ecs_service" "api" {
 }
 
 resource "aws_ecs_task_definition" "frontend" {
+  count                    = var.enable_web_stack ? 1 : 0
   family                   = var.environment == "prod" ? "cmap-frontend" : "cmap-frontend-dev"
   network_mode             = "awsvpc"
   requires_compatibilities = ["FARGATE"]
@@ -585,7 +826,7 @@ resource "aws_ecs_task_definition" "frontend" {
   container_definitions = jsonencode([
     {
       name      = "frontend"
-      image     = "${aws_ecr_repository.frontend.repository_url}:latest"
+      image     = "${aws_ecr_repository.frontend[0].repository_url}:latest"
       essential = true
       portMappings = [
         {
@@ -595,7 +836,7 @@ resource "aws_ecs_task_definition" "frontend" {
       ]
       environment = [
         { name = "NODE_ENV", value = var.environment == "prod" ? "production" : "development" },
-        { name = "REACT_APP_API_URL", value = "http://${aws_lb.cmap.dns_name}" }
+        { name = "REACT_APP_API_URL", value = "http://${aws_lb.cmap[0].dns_name}" }
       ]
       logConfiguration = {
         logDriver = "awslogs"
@@ -610,11 +851,17 @@ resource "aws_ecs_task_definition" "frontend" {
 }
 
 resource "aws_ecs_service" "frontend" {
+  count           = var.enable_web_stack ? 1 : 0
   name            = "cmap-frontend-service"
   cluster         = aws_ecs_cluster.cmap.id
-  task_definition = aws_ecs_task_definition.frontend.arn
+  task_definition = aws_ecs_task_definition.frontend[0].arn
   desired_count   = 1
   launch_type     = "FARGATE"
+
+  deployment_circuit_breaker {
+    enable   = true
+    rollback = true
+  }
 
   network_configuration {
     security_groups  = [var.ecs_sg_id]
@@ -623,7 +870,7 @@ resource "aws_ecs_service" "frontend" {
   }
 
   load_balancer {
-    target_group_arn = aws_lb_target_group.frontend.arn
+    target_group_arn = aws_lb_target_group.frontend[0].arn
     container_name   = "frontend"
     container_port   = 80
   }
@@ -646,7 +893,7 @@ resource "aws_ecs_task_definition" "ingest" {
   container_definitions = jsonencode([
     {
       name      = "ingest"
-      image     = "${aws_ecr_repository.ingest.repository_url}:latest"
+      image     = "${aws_ecr_repository.ingest.repository_url}:${var.ingest_image_tag}"
       essential = true
       environment = concat(
         [

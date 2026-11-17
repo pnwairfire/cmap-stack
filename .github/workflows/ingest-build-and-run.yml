@@ -1,0 +1,123 @@
+name: Ingest Image & DB Task Runner
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "DBIngest/**"
+      - "DB/**"
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target environment"
+        required: true
+        default: "prod"
+        type: choice
+        options:
+          - prod
+          - dev
+      action:
+        description: "Task to execute"
+        required: true
+        default: "build-only"
+        type: choice
+        options:
+          - build-only
+          - init-db
+          - ingest-airnow-2025
+          - ingest-airnow-all
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  lint-and-typecheck:
+    name: Python Lint & Typecheck (uv)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Run ruff & ty on DBIngest
+        working-directory: DBIngest
+        run: |
+          uv sync --group dev
+          uv run ruff check init_db.py ingest_airnow.py
+          uv run ruff format --check init_db.py ingest_airnow.py
+          uv run ty check init_db.py ingest_airnow.py
+
+  build-push:
+    name: Build & Push Ingest Image
+    needs: lint-and-typecheck
+    runs-on: ubuntu-latest
+    outputs:
+      image_tag: ${{ github.sha }}
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: us-west-2
+          audience: sts.amazonaws.com
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build, Tag (SHA), and Push Ingest Image
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          ECR_REPO: ${{ inputs.environment == 'dev' && 'cmap-ingest-dev' || 'cmap-ingest' }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          docker build -f DBIngest/Dockerfile -t "$ECR_REGISTRY/$ECR_REPO:$IMAGE_TAG" .
+          docker push "$ECR_REGISTRY/$ECR_REPO:$IMAGE_TAG"
+
+  run-task:
+    name: Run DB Task (${{ inputs.action }})
+    needs: build-push
+    if: github.event_name == 'workflow_dispatch' && inputs.action != 'build-only'
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    steps:
+      - name: Configure AWS Credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: us-west-2
+          audience: sts.amazonaws.com
+
+      - name: Execute ECS RunTask on Fargate Spot
+        env:
+          ENV: ${{ inputs.environment }}
+          ACTION: ${{ inputs.action }}
+          UW_READER_PASSWORD: ${{ secrets.UW_READER_PASSWORD }}
+        run: |
+          CLUSTER=$([ "$ENV" = "prod" ] && echo "cmap-ecs-cluster" || echo "cmap-dev-ecs-cluster")
+          TASK_DEF=$([ "$ENV" = "prod" ] && echo "cmap-ingest" || echo "cmap-ingest-dev")
+          SUBNETS=$(aws ec2 describe-subnets --filters "Name=tag:Name,Values=cmap-public-subnet-*,cmap-dev-pub-*" --query 'Subnets[].SubnetId' --output text | tr '\t' ',')
+          SG_NAME=$([ "$ENV" = "prod" ] && echo "cmap-ecs-tasks-sg" || echo "cmap-dev-ecs-sg")
+          SG_ID=$(aws ec2 describe-security-groups --filters "Name=group-name,Values=$SG_NAME" --query 'SecurityGroups[0].GroupId' --output text)
+          ASSIGN_IP="ENABLED"
+
+          CMD="[\"uv\",\"run\",\"--no-dev\",\"python\",\"ingest_airnow.py\",\"--years\",\"2025\"]"
+          if [ "$ACTION" = "init-db" ]; then
+            CMD="[\"uv\",\"run\",\"--no-dev\",\"python\",\"init_db.py\"]"
+          elif [ "$ACTION" = "ingest-airnow-all" ]; then
+            CMD="[\"uv\",\"run\",\"--no-dev\",\"python\",\"ingest_airnow.py\"]"
+          fi
+
+          aws ecs run-task \
+            --cluster "$CLUSTER" \
+            --task-definition "$TASK_DEF" \
+            --capacity-provider-strategy capacityProvider=FARGATE_SPOT,weight=1 \
+            --network-configuration "awsvpcConfiguration={subnets=[$SUBNETS],securityGroups=[$SG_ID],assignPublicIp=$ASSIGN_IP}" \
+            --overrides "{\"containerOverrides\":[{\"name\":\"ingest\",\"command\":$CMD,\"environment\":[{\"name\":\"UW_READER_PASSWORD\",\"value\":\"$UW_READER_PASSWORD\"}]}]}"

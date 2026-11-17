@@ -1,6 +1,6 @@
 output "alb_sg_id" {
-  description = "The security group ID of the Application Load Balancer"
-  value       = aws_security_group.alb.id
+  description = "The security group ID of the Application Load Balancer (empty when ALB is disabled)"
+  value       = var.enable_alb ? aws_security_group.alb[0].id : ""
 }
 
 output "ecs_sg_id" {
