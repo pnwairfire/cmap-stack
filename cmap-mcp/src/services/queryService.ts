@@ -639,8 +639,9 @@ export async function findNearestStations(
     FROM CandidateStations AS s
     CROSS APPLY (
       SELECT
-        SIN(RADIANS(@lat)) * SIN(RADIANS(s.[lat])) +
-        COS(RADIANS(@lat)) * COS(RADIANS(s.[lat])) * COS(RADIANS(s.[lon]) - RADIANS(@lon)) AS [dot]
+        SIN(RADIANS(CAST(@lat AS float))) * SIN(RADIANS(CAST(s.[lat] AS float))) +
+        COS(RADIANS(CAST(@lat AS float))) * COS(RADIANS(CAST(s.[lat] AS float))) *
+        COS(RADIANS(CAST(s.[lon] AS float)) - RADIANS(CAST(@lon AS float))) AS [dot]
     ) AS calc
     CROSS APPLY (
       SELECT

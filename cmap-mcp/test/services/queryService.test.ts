@@ -492,3 +492,23 @@ test("querySpatiotemporal handles tables without depth column and rejects depth 
     /\[depth\] column/i,
   );
 });
+
+test("findNearestStations casts @lat, @lon, s.[lat], and s.[lon] to float before RADIANS to avoid SQL Server integer truncation", async () => {
+  const { db, calls } = createMockDb((sql) => {
+    if (/SELECT TOP 1/i.test(sql)) {
+      return [{ Dataset_Name: "tblAirNow", Table_Name: "tblAirNow", Short_Name: "pm25" }];
+    }
+    if (/INFORMATION_SCHEMA\]?\.\[?COLUMNS/i.test(sql)) {
+      return [{ COLUMN_NAME: "time" }, { COLUMN_NAME: "lat" }, { COLUMN_NAME: "lon" }];
+    }
+    return [];
+  });
+
+  await findNearestStations(db, { lat: 47, lon: -122 });
+
+  const sql = calls[2]!.sql;
+  assert.match(sql, /RADIANS\(CAST\(@lat AS float\)\)/i);
+  assert.match(sql, /RADIANS\(CAST\(@lon AS float\)\)/i);
+  assert.match(sql, /RADIANS\(CAST\(s\.\[lat\] AS float\)\)/i);
+  assert.match(sql, /RADIANS\(CAST\(s\.\[lon\] AS float\)\)/i);
+});
