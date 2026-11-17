@@ -70,5 +70,5 @@ See [fig3_airnow_coverage.png](../figures/fig3_airnow_coverage.png) for the geog
 - **Database**: `Opedia`
 - **Read-Only Login**: `uw_cmap_reader` (`db_datareader` + `EXECUTE` on `dbo`)
 - **TLS**: Enforced (`Encrypt=yes;TrustServerCertificate=no` with AWS RDS `us-west-2` / global CA bundle)
-- **Catalog Verification**: `EXEC dbo.uspCatalog` returns `('pm25', 'tblAirNow', 'Ambient PM2.5 Concentration', 'UG/M3', 'Observation', 'In-Situ')`
+- **Catalog Verification**: `EXEC dbo.uspCatalog` returns both `('pm25', 'tblAirNow', 'UG/M3')` and `('frp', 'tblHMS_Fire_Points', 'MW')` as `uw_cmap_reader` over enforced TLS
 - **Network Prerequisite**: Add UW CMAP API egress IP/CIDR(s) to `uw_allowed_cidrs` in `deploy/environments/prod` (`TF_VAR_uw_allowed_cidrs`) before UW connects.
