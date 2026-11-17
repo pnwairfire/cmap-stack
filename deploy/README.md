@@ -1,131 +1,92 @@
-# CMAP Terraform Deployment Guide & Cheat Sheet
+# CMAP Terraform Deployment Guide
 
-This guide contains the step-by-step commands and descriptions to initialize, validate, and deploy the CMAP stack across the target environments.
-
-Following HashiCorp best practices, CMAP now uses **Terraform Stacks** for deploying cloud infrastructure on AWS, while retaining a local **Docker-based Terraform setup** for local development.
+This directory contains all Terraform configurations for running CMAP locally with Docker and deploying CMAP infrastructure to AWS (`us-west-2`). Configurations target Terraform `>= 1.15` (pinned to `1.15.6` in `.terraform-version`; GitHub Actions runs `1.15.0`).
 
 ---
 
-## 🚀 Deployment Models Overview
+## Directory Layout
 
-| Deployment Model | Directory | Engine | Target Platform | State Storage | Purpose |
+```text
+deploy/
+├── .terraform-version          # Pinned Terraform CLI version (1.15.6)
+├── bootstrap/                  # One-time AWS S3 state bucket, DynamoDB lock table, and GitHub OIDC role
+│   └── ecr_target_setup.sh     # Helper script for ECR repository setup
+├── local/                      # Local Docker provider Terraform configuration
+│   ├── main.tf                 # Docker network (cmap_network) and volume (mssql_data)
+│   ├── db.tf                   # Local MSSQL container
+│   ├── api.tf                  # Local cmap-node-api container
+│   ├── frontend.tf             # Local cmap-react container
+│   └── terraform.tfvars.example
+├── environments/
+│   ├── dev/                    # AWS dev environment (S3 key: environments/dev/terraform.tfstate)
+│   └── prod/                   # AWS prod environment (S3 key: environments/prod/terraform.tfstate)
+└── modules/
+    ├── networking/             # VPC, public/private subnets, IGW, security groups, optional ALB, tests/
+    └── compute/                # ECS cluster, ECR repos, task definitions, RDS MSSQL (prod), CloudWatch/SNS, tests/
+```
+
+---
+
+## Environment Comparison
+
+| Environment | Directory | Target Platform | State Backend | Web Stack (`api` + `frontend`) | Database & Ingestion |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Local** | [deploy/local](local) | Standard Terraform | Local Docker Daemon | Local file (`terraform.tfstate`) | Local development sandbox. |
-| **AWS Stacks** | [deploy/](.) | Terraform Stacks | AWS ECS / Fargate | HCP Terraform Native State | Multi-environment cloud deployment (**dev** and **prod**). |
+| **Local** | `local/` | Local Docker Daemon | Local `terraform.tfstate` | Enabled (Docker containers) | MSSQL container (`1433`); local host Python `DBIngest` |
+| **AWS Dev** | `environments/dev/` | AWS ECS / Fargate Spot | S3 (`cmap-terraform-state`) | Enabled (`enable_web_stack = true`, public subnets + ALB) | MSSQL container (`db.cmap.local`) + `cmap-ingest-dev` ECR |
+| **AWS Prod** | `environments/prod/` | AWS RDS + ECS Fargate | S3 (`cmap-terraform-state`) | **Disabled** (`enable_web_stack = false`, `enable_alb = false`) | Amazon RDS for SQL Server (private subnets) + `cmap-ingest` ECR/ECS task runner |
 
 ---
 
-## 🔑 Bootstrapping AWS Infrastructure (One-time Setup)
+## Quick CLI Workflows
 
-Before deploying AWS environments, you must bootstrap the resources required for global state backend and CI/CD operations (e.g., state S3 bucket, DynamoDB lock table, and GitHub Actions OIDC roles).
+### 1. One-Time AWS Bootstrap
 
-### Commands:
+Run `bootstrap/` once per AWS account to create the `cmap-terraform-state` S3 bucket, `cmap-terraform-locks` DynamoDB table, and the `cmap-github-actions-deploy-role` OIDC role:
+
 ```bash
-# 1. Navigate to the bootstrap directory
 cd deploy/bootstrap
-
-# 2. Initialize provider plugins
 terraform init
-
-# 3. Generate a plan to review resources
 terraform plan -out=bootstrap.tfplan
-
-# 4. Apply the plan to provision the resources
 terraform apply bootstrap.tfplan
 ```
 
----
+For full details and required GitHub secrets/variables, see [Bootstrap AWS Infrastructure](../docs/how-to/bootstrap-aws.md).
 
-## 💻 1. Local Environment (Standard Terraform)
+### 2. Local Docker Environment
 
-Deploys the database (MSSQL), backend API (cmap-node-api), and frontend UI (cmap-react) locally using Terraform's Docker provider.
-
-### Configuration Setup:
-1. Copy the example variables file:
-   ```bash
-   cp deploy/local/terraform.tfvars.example deploy/local/terraform.tfvars
-   ```
-2. Edit `deploy/local/terraform.tfvars` and specify values for `mssql_sa_password` and `jwt_secret`.
-
-### Commands:
 ```bash
-# 1. Navigate to the local environment folder
+cp deploy/local/terraform.tfvars.example deploy/local/terraform.tfvars
+# Edit deploy/local/terraform.tfvars to set mssql_sa_password and jwt_secret
+
 cd deploy/local
-
-# 2. Initialize the Docker provider plugin
 terraform init
-
-# 3. View the resources to be created
 terraform plan
-
-# 4. Spin up the local containers and networking
 terraform apply -auto-approve
 
-# 5. Stop and clean up the environment
+# Tear down when finished
 terraform destroy -auto-approve
 ```
 
----
+### 3. AWS `dev` and `prod` Environments
 
-## ☁️ 2 & 3. AWS Environments (Terraform Stacks)
+AWS deployments are normally executed automatically by GitHub Actions:
+- Pull requests touching `deploy/**` trigger `.github/workflows/terraform-ci.yml` (`terraform fmt -check`, module unit tests, and `terraform plan` for `dev` and `prod`).
+- Pushes to `main` touching `deploy/**` deploy to `dev` via `.github/workflows/terraform-cd.yml`.
+- Version tags (`v*`) touching `deploy/**` deploy to `prod` via `.github/workflows/terraform-cd.yml`.
+- Manual teardown is available via `.github/workflows/terraform-destroy.yml`.
 
-The AWS **Development (Dev)** and **Production (Prod)** environments are configured as deployments under the unified **Terraform Stack** orchestrator in the `deploy/` directory.
-
-Deployments are configured declaratively in [deployments.tfdeploy.hcl](deployments.tfdeploy.hcl).
-
-### Variable Configuration:
-Review input variables and update their values in [deployments.tfdeploy.hcl](deployments.tfdeploy.hcl) (e.g., database credentials, secrets, regions).
-
-### Stacks Commands:
+To run `plan` locally against `dev` or `prod`:
 
 ```bash
-# 1. Navigate to the deployment root directory
-cd deploy
-
-# 2. Initialize the Stack
-# Downloads providers, modules, and generates the .terraform.lock.hcl provider lock file.
-terraform stacks init
-
-# 3. Validate Stack syntax
-# Performs local checks on syntax, component dependencies, and inputs.
-terraform stacks validate
-
-# 4. Deploy changes (Upload Configuration to HCP Terraform)
-# Compiles your local configuration and uploads it as a new version to HCP Terraform.
-# This automatically triggers planning and run executions for your deployments (Dev and Prod).
-terraform stacks configuration upload
-
-# 5. Monitor deployment runs
-# Lists all active and past deployment runs in HCP Terraform.
-terraform stacks deployment-run list
-
-# 6. Approve deployment runs (if manual approval is required)
-terraform stacks deployment-run approve-all-plans -deployment-run-id=<RUN_ID>
+cd deploy/environments/dev   # or deploy/environments/prod
+terraform init
+terraform plan
 ```
-
-### 🗑️ Destroying a Stacks Deployment:
-In Terraform Stacks, you cannot run `terraform destroy` directly. To tear down a deployment:
-1. Open [deployments.tfdeploy.hcl](deployments.tfdeploy.hcl).
-2. Set `destroy = true` inside the specific deployment block (e.g., `deployment "development"`).
-3. Upload the configuration:
-   ```bash
-   terraform stacks configuration upload
-   ```
-4. HCP Terraform will generate a destroy plan. Monitor and approve this run using:
-   ```bash
-   terraform stacks deployment-run approve-all-plans -deployment-run-id=<DESTROY_RUN_ID>
-   ```
-5. Once the resources are destroyed, you can remove the deployment block from the configuration file.
 
 ---
 
-## 💡 Quick Reference: Helper Commands
+## Related Documentation
 
-* **Format Stack Configuration**: Standardizes syntax formatting for `.tfcomponent.hcl` and `.tfdeploy.hcl` files.
-  ```bash
-  terraform stacks fmt
-  ```
-* **Regenerate Lock File**: Generates/updates the provider lock file for specified target platforms.
-  ```bash
-  terraform stacks providers-lock
-  ```
+- [How-To: Bootstrap AWS Infrastructure](../docs/how-to/bootstrap-aws.md)
+- [How-To: Deploy Environments](../docs/how-to/deploy-environments.md)
+- [Reference: Terraform and CI/CD](../docs/reference/terraform-and-cicd.md)
