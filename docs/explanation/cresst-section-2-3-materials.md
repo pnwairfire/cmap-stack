@@ -59,7 +59,7 @@ flowchart LR
 
 ## Figure 3: Geographic and Temporal Coverage
 
-See [fig3_airnow_coverage.png](figures/fig3_airnow_coverage.png) for the geographic distribution of the 2,020 AirNow monitoring stations (`2022–2025`) and annual observation counts (`9.64M` in 2022, `10.20M` in 2023, `10.71M` in 2024, `11.59M` in 2025; `42.09M` total deduplicated rows).
+See [fig3_airnow_coverage.png](../figures/fig3_airnow_coverage.png) for the geographic distribution of the 2,020 AirNow monitoring stations (`2022–2025`) and annual observation counts (`9.64M` in 2022, `10.20M` in 2023, `10.71M` in 2024, `11.59M` in 2025; `42.09M` total deduplicated rows).
 
 ---
 
