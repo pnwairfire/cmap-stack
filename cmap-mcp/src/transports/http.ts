@@ -23,7 +23,8 @@ const RATE_LIMIT_MAX_REQUESTS = 120;
 const MAX_JSON_BODY_BYTES = 1_048_576; // 1 MiB
 
 /**
- * Constant-time Bearer token check against `expectedKey` using UTF-8 Buffers.
+ * Constant-time Bearer token check against `expectedKey` using SHA-256 digests
+ * so buffer lengths are always identical (32 bytes) with no length side-channel.
  */
 function isValidBearerToken(authHeader: string | undefined, expectedKey: string): boolean {
   if (typeof authHeader !== "string") {
@@ -33,12 +34,9 @@ function isValidBearerToken(authHeader: string | undefined, expectedKey: string)
   if (!match || match[1] === undefined) {
     return false;
   }
-  const providedBuf = Buffer.from(match[1], "utf8");
-  const expectedBuf = Buffer.from(expectedKey, "utf8");
-  if (providedBuf.length !== expectedBuf.length) {
-    return false;
-  }
-  return crypto.timingSafeEqual(providedBuf, expectedBuf);
+  const providedDigest = crypto.createHash("sha256").update(match[1], "utf8").digest();
+  const expectedDigest = crypto.createHash("sha256").update(expectedKey, "utf8").digest();
+  return crypto.timingSafeEqual(providedDigest, expectedDigest);
 }
 
 /**
@@ -130,7 +128,6 @@ export function createHttpApp(config: AppConfig, db: DbClient): express.Express 
       legacyHeaders: false,
     }),
   );
-  app.use(express.json({ limit: "1mb" }));
 
   const modernHandler = createMcpHandler(() => createCmapMcpServer(db), {
     legacy: "reject",
@@ -158,6 +155,9 @@ export function createHttpApp(config: AppConfig, db: DbClient): express.Express 
     }
     next();
   });
+
+  // Parse JSON bodies only after Bearer authentication succeeds on /mcp.
+  app.use("/mcp", express.json({ limit: "1mb" }));
 
   app.all("/mcp", async (req: ExpressRequest, res: ExpressResponse) => {
     const abortController = new AbortController();

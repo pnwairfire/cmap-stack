@@ -175,6 +175,14 @@ test("POST /mcp returns 401 when MCP_API_KEY is set and Bearer token is missing 
     // GET /mcp also requires auth before transport handling
     const getUnauthRes = await fetch(`${srv.baseUrl}/mcp`, { method: "GET" });
     assert.equal(getUnauthRes.status, 401);
+
+    // Malformed JSON without valid auth must still return 401 (auth runs before body parsing)
+    const malformedUnauthRes = await fetch(`${srv.baseUrl}/mcp`, {
+      method: "POST",
+      headers,
+      body: "{not valid json",
+    });
+    assert.equal(malformedUnauthRes.status, 401);
   } finally {
     await srv.close();
   }
