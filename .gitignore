@@ -87,3 +87,5 @@ tfplan.*
 .env
 deploy/*/*.json
 data/*
+.worktrees/
+.superpowers/
