@@ -7,4 +7,6 @@ provider "aws" {
   skip_metadata_api_check     = var.skip_aws_checks
 }
 
-provider "cloudflare" {}
+provider "cloudflare" {
+  api_token = var.cloudflare_api_token != "" ? var.cloudflare_api_token : null
+}
