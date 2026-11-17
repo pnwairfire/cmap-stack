@@ -1,15 +1,4 @@
-# CRESST Type 3 Report Materials: Sections 2.1, 2.2, and 2.3
-
-## Section 2.1: Diátaxis Documentation Suite and Playbook
-
-The repository now includes a structured [Diátaxis documentation hub](../README.md) serving as the technical playbook for deploying and extending the CMAP data node:
-
-- **Tutorials**: [Local Quickstart](../tutorials/local-quickstart.md), [Ingesting a Custom Dataset](../tutorials/ingest-custom-dataset.md)
-- **How-To Guides**: [Bootstrap AWS Infrastructure](../how-to/bootstrap-aws.md), [Deploy Environments](../how-to/deploy-environments.md), [Run Ingest Tasks](../how-to/run-ingest-tasks.md)
-- **Reference**: [Repository Layout](../reference/repository-layout.md), [AWS Environments](../reference/aws-environments.md), [Environment Costs](../reference/environment-costs.md), [Terraform and CI/CD](../reference/terraform-and-cicd.md)
-- **Explanation**: [System Architecture](architecture.md), [Data Model and AirNow](data-model-and-airnow.md), [CI/CD and IaC Design](cicd-and-iac.md)
-
----
+# CRESST Type 3 Report Materials: Sections 2.2 & 2.3 (MCP Server and Fire & Smoke Data Node)
 
 ## Figure 1: Schematic Diagram of the `cmap-mcp` Server Architecture
 
@@ -34,8 +23,8 @@ flowchart LR
 
 | Data Category | Variables | Spatial Coverage | Spatial Resolution | Temporal Coverage | Temporal Resolution | Volume / Scale | Source(s) |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| Surface air quality | `pm25` (`UG/M3`, Ambient PM2.5 Concentration) | North America (`17.26° N` to `70.13° N`, `-161.79° W` to `-60.17° W`) | 2,020 point monitoring stations (irregular) | `2022-01-01` to `2026-01-02` (UTC) | Hourly | 42,086,015 observations (`7,432 MB` in `dbo.tblAirNow`) | US EPA AirNow / USFS AirFire |
-| Satellite active fire detections | `frp` (`MW`, Fire Radiative Power), `satellite`, `method`, `ecosystem` | North America | Point detections (MODIS / VIIRS / GOES / AVHRR) | `2022–2025` | Sub-daily / per-overpass | `dbo.tblHMS_Fire_Points` (ingestion in progress) | NOAA NESDIS HMS / USFS AirFire |
+| Surface air quality | `pm25` (`UG/M3`, Ambient PM2.5 Concentration) | North America (`17.26° N` to `70.13° N`, `-161.79° W` to `-60.17° W`) | 2,020 point monitoring stations (irregular) | `2022-01-01` to `2026-01-02` (UTC) | Hourly | 42,086,015 observations (`dbo.tblAirNow`) | US EPA AirNow / USFS AirFire |
+| Satellite active fire detections | `frp` (`MW`, Fire Radiative Power), `satellite`, `method`, `ecosystem` | North America & Western Hemisphere HMS coverage | Point detections (MODIS / VIIRS / GOES / AVHRR) | `2022-01-01` to `2026-01-01` (UTC) | Sub-daily / per-overpass | 28,188,616 detections (`dbo.tblHMS_Fire_Points`; `11,912 MB` total `Opedia` DB) | NOAA NESDIS HMS / USFS AirFire |
 
 ---
 
@@ -52,8 +41,8 @@ flowchart LR
     end
 
     subgraph AirFire_AWS["AirFire AWS Account (us-west-2)"]
-        RDS[("AWS RDS SQL Server Express<br/>Opedia Database (tblAirNow, tblHMS_Fire_Points)<br/>KMS Encrypted · Enforced TLS (rds.force_ssl=1)<br/>30-Day Backups · Deletion Protection")]
-        CW["CloudWatch Alarms & SNS<br/>(FreeStorage, CPU, Connections, $75 Budget)"]
+        RDS[("AWS RDS SQL Server Web<br/>Opedia Database (tblAirNow, tblHMS_Fire_Points)<br/>KMS Encrypted · Enforced TLS (rds.force_ssl=1)<br/>30-Day Backups · Deletion Protection")]
+        CW["CloudWatch Alarms & SNS<br/>(FreeStorage, CPU, Connections, $150 Budget)"]
         ECS -- "TLS :1433 (dbadmin)" --> RDS
         RDS --> CW
     end
@@ -84,5 +73,14 @@ See [fig3_airnow_coverage.png](../figures/fig3_airnow_coverage.png) for the geog
 - **Database**: `Opedia`
 - **Read-Only Login**: `uw_cmap_reader` (`db_datareader` + `EXECUTE` on `dbo`)
 - **TLS**: Enforced (`Encrypt=yes;TrustServerCertificate=no` with AWS RDS `us-west-2` / global CA bundle)
-- **Catalog Verification**: `EXEC dbo.uspCatalog` returns `('pm25', 'tblAirNow', 'Ambient PM2.5 Concentration', 'UG/M3', 'Observation', 'In-Situ')`
+- **Catalog Verification**: `EXEC dbo.uspCatalog` returns both `('pm25', 'tblAirNow', 'UG/M3')` and `('frp', 'tblHMS_Fire_Points', 'MW')` as `uw_cmap_reader` over enforced TLS
 - **Network Prerequisite**: Add UW CMAP API egress IP/CIDR(s) to `uw_allowed_cidrs` in `deploy/environments/prod` (`TF_VAR_uw_allowed_cidrs`) before UW connects.
+
+---
+
+## Infrastructure Cost Summary (`prod`, `us-west-2`)
+
+- **RDS SQL Server Web (`db.t3.medium`, Single-AZ, License Included)**: `~$121.18/mo` (`$0.1660/hr`, upgraded from `sqlserver-ex` at `~$64.24/mo` to lift the 10 GB per-database cap for full 2022–2025 AirNow + HMS fire holdings).
+- **Storage (`gp3`, 20–100 GB autoscale)** & **30-day Backups**: `~$2.30–$11.50/mo` (`$0.115/GB-mo`).
+- **Ingestion (`cmap-ingest` on ECS Fargate Spot + S3 Staging)**: On-demand only (~pennies per batch run; `~$58/mo` in fixed Interface VPC Endpoint charges eliminated by running batch tasks in public subnets).
+- **Guardrail**: `$150/mo` forecasted AWS Budget alert (`aws_budgets_budget.prod_monthly`).
