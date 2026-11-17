@@ -1,0 +1,42 @@
+<evaluation>
+  <qa_pair>
+    <question>Verify the live AirFire CMAP node health and dbo.uspCatalog parity for the default AirNow surface air quality table (tblAirNow). How many total observations are stored across its 2022–2025 holdings? Respond with the plain integer without commas.</question>
+    <answer>42086015</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>Inspect the annual observation breakdown for tblAirNow across 2022–2025 using the CMAP node health tool. Which calendar year contains the largest number of hourly PM2.5 observations? Respond with the 4-digit year only.</question>
+    <answer>2025</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>Search the CMAP dataset catalog for the registered AirNow surface particulate matter dataset, then retrieve its variable metadata for pm25. What exact measurement unit string is registered for pm25? Respond with the exact uppercase unit string only.</question>
+    <answer>UG/M3</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>Cross-check dbo.uspCatalog parity and the CMAP variable metadata registry for the AirNow pm25 variable in tblAirNow. What sensor classification is recorded for pm25? Respond with the exact string only.</question>
+    <answer>In-Situ</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>Check the North American AirNow holdings in tblAirNow across 2022–2025 using the CMAP dataset catalog and node health tools. How many distinct monitoring stations are present in tblAirNow? Respond with the plain integer without commas.</question>
+    <answer>2020</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>Using CMAP nearest-station lookup on tblAirNow, find the monitoring station closest to downtown Seattle, Washington (latitude 47.6062, longitude -122.3321) within a 25 km search radius. What is that station's deviceDeploymentID? Respond with the ID string only.</question>
+    <answer>51b9bcb4eaac7c9d_840530330030</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>Locate the single AirNow monitoring station in tblAirNow within central Missoula, Montana (latitude 46.80 to 46.90, longitude -114.08 to -113.95), then aggregate its pm25 observations over August 2023 (2023-08-01T00:00:00Z to 2023-08-31T23:59:59Z). How many valid hourly observations did that station record during that month? Respond with the plain integer only.</question>
+    <answer>739</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>Analyze the June 2023 Northeast wildfire smoke episode in tblAirNow (2023-06-01T00:00:00Z to 2023-06-30T23:59:59Z) within the bounding box latitude 40.0 to 42.0 and longitude -76.0 to -73.0 using the default PM2.5 exceedance threshold (35.5 ug/m3). How many distinct monitoring stations recorded at least one exceedance? Respond with the plain integer only.</question>
+    <answer>32</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>Compute daily aggregated PM2.5 statistics in tblAirNow across the NY/NJ/PA corridor (latitude 40.0 to 42.0, longitude -76.0 to -73.0) for June 2023 (2023-06-01T00:00:00Z to 2023-06-30T23:59:59Z). Which UTC date recorded the highest regional daily mean PM2.5 concentration? Respond in YYYY-MM-DD format only.</question>
+    <answer>2023-06-07</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>During the August 2023 Pacific Northwest smoke event (2023-08-01T00:00:00Z to 2023-08-31T23:59:59Z) inside latitude 45.0 to 49.0 and longitude -124.0 to -116.0, identify the station with the highest peak pm25 value among stations exceeding 150 ug/m3, then query its raw observations around that peak. At what exact UTC timestamp did that station record its highest hourly PM2.5 concentration in August 2023? Respond in ISO-8601 UTC format (YYYY-MM-DDTHH:MM:SSZ) without fractional seconds.</question>
+    <answer>2023-08-20T04:00:00Z</answer>
+  </qa_pair>
+</evaluation>

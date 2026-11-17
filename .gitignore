@@ -54,6 +54,7 @@ lerna-debug.log*
 .cache/
 pnpm-lock.yaml
 package-lock.json
+!cmap-mcp/package-lock.json
 yarn.lock
 
 # Logs
