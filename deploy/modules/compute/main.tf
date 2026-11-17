@@ -415,8 +415,9 @@ resource "aws_db_parameter_group" "mssql" {
   family = "sqlserver-ex-15.0"
 
   parameter {
-    name  = "rds.force_ssl"
-    value = "1"
+    name         = "rds.force_ssl"
+    value        = "1"
+    apply_method = "pending-reboot"
   }
 
   tags = {
