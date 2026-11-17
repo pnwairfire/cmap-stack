@@ -19,6 +19,8 @@ provider "aws" {
   skip_metadata_api_check     = true
 }
 
+mock_provider "cloudflare" {}
+
 run "test_dev_defaults" {
   command = plan
 

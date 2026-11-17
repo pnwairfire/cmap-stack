@@ -1,0 +1,124 @@
+name: MCP Server CI/CD
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "cmap-mcp/**"
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+    paths:
+      - "cmap-mcp/**"
+  workflow_dispatch:
+    inputs:
+      deploy_prod:
+        description: "Deploy built image to prod ECS service"
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  test-and-snyk:
+    name: Typecheck, Unit Tests & Snyk (SCA/SAST)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: "cmap-mcp/package-lock.json"
+
+      - name: Install, Typecheck & Test
+        working-directory: cmap-mcp
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+
+  build-push:
+    name: Build & Push to ECR
+    needs: test-and-snyk
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      image_uri: ${{ steps.ecr-meta.outputs.image_uri }}
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Build Docker Image
+        run: docker build -t cmap-mcp:${{ github.sha }} ./cmap-mcp
+
+      - name: Configure AWS Credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: us-west-2
+          audience: sts.amazonaws.com
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Tag and Push Immutable Image to ECR
+        id: ecr-meta
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          IMAGE_URI="$ECR_REGISTRY/cmap-mcp:$IMAGE_TAG"
+          docker tag "cmap-mcp:$IMAGE_TAG" "$IMAGE_URI"
+          docker push "$IMAGE_URI"
+          echo "image_uri=$IMAGE_URI" >> "$GITHUB_OUTPUT"
+
+  deploy-prod:
+    name: Deploy cmap-mcp to Prod ECS
+    needs: build-push
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.deploy_prod)
+    runs-on: ubuntu-latest
+    environment: prod
+    steps:
+      - name: Configure AWS Credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: us-west-2
+          audience: sts.amazonaws.com
+
+      - name: Register New Task Definition Revision & Roll Service
+        env:
+          IMAGE_URI: ${{ needs.build-push.outputs.image_uri }}
+          CLUSTER: cmap-ecs-cluster
+          SERVICE: cmap-mcp-service
+          TASK_FAMILY: cmap-mcp
+        run: |
+          aws ecs describe-task-definition \
+            --task-definition "$TASK_FAMILY" \
+            --query 'taskDefinition' > task-def.json
+
+          jq --arg IMG "$IMAGE_URI" '
+            del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities, .registeredAt, .registeredBy)
+            | .containerDefinitions[0].image = $IMG
+          ' task-def.json > new-task-def.json
+
+          NEW_TASK_ARN=$(aws ecs register-task-definition --cli-input-json file://new-task-def.json --query 'taskDefinition.taskDefinitionArn' --output text)
+          aws ecs update-service --cluster "$CLUSTER" --service "$SERVICE" --task-definition "$NEW_TASK_ARN" --force-new-deployment
+          aws ecs wait services-stable --cluster "$CLUSTER" --services "$SERVICE"
+
+      - name: Smoke Check HTTPS /health
+        env:
+          MCP_HOST: ${{ vars.MCP_SUBDOMAIN || 'cmap' }}.${{ vars.MCP_ZONE_NAME || 'mcp.airfire.org' }}
+        run: |
+          curl -fsS "https://$MCP_HOST/health"

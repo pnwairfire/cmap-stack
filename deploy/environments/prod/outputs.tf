@@ -28,6 +28,11 @@ output "prod_ingest_ecr_url" {
   value       = module.compute.ingest_ecr_url
 }
 
+output "ingest_s3_bucket" {
+  description = "The S3 staging bucket name for ingestion datasets"
+  value       = module.compute.ingest_s3_bucket
+}
+
 output "rds_endpoint" {
   description = "The endpoint of the RDS SQL Server database"
   value       = module.compute.rds_endpoint
@@ -36,6 +41,26 @@ output "rds_endpoint" {
 output "sns_alerts_topic_arn" {
   description = "The ARN of the SNS alerts topic for production RDS alarms"
   value       = module.compute.sns_alerts_topic_arn
+}
+
+output "mcp_url" {
+  description = "HTTPS endpoint URL for cmap-mcp"
+  value       = module.compute.mcp_url
+}
+
+output "mcp_ecr_url" {
+  description = "ECR repository URL for cmap-mcp"
+  value       = module.compute.mcp_ecr_url
+}
+
+output "mcp_secrets_arn" {
+  description = "Secrets Manager ARN for cmap-mcp MSSQL_PASSWORD and MCP_API_KEY"
+  value       = module.compute.mcp_secrets_arn
+}
+
+output "mcp_name_servers" {
+  description = "Route 53 NS records to delegate mcp_zone_name (mcp.airfire.org) from Cloudflare"
+  value       = module.compute.mcp_name_servers
 }
 
 

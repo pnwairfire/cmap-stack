@@ -201,6 +201,90 @@ resource "aws_iam_role" "ecs_task" {
   })
 }
 
+# S3 Staging Bucket for Ingestion Datasets (keeps Docker images small)
+resource "aws_s3_bucket" "ingest_staging" {
+  count         = var.environment == "prod" ? 1 : 0
+  bucket_prefix = "cmap-prod-ingest-"
+  force_destroy = false
+
+  tags = {
+    Name = "cmap-prod-ingest-staging"
+  }
+}
+
+resource "aws_s3_bucket_versioning" "ingest_staging" {
+  count  = var.environment == "prod" ? 1 : 0
+  bucket = aws_s3_bucket.ingest_staging[0].id
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "ingest_staging" {
+  count  = var.environment == "prod" ? 1 : 0
+  bucket = aws_s3_bucket.ingest_staging[0].id
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm = "AES256"
+    }
+  }
+}
+
+resource "aws_s3_bucket_public_access_block" "ingest_staging" {
+  count                   = var.environment == "prod" ? 1 : 0
+  bucket                  = aws_s3_bucket.ingest_staging[0].id
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_bucket_lifecycle_configuration" "ingest_staging" {
+  count  = var.environment == "prod" ? 1 : 0
+  bucket = aws_s3_bucket.ingest_staging[0].id
+  rule {
+    id     = "expire-old-versions"
+    status = "Enabled"
+    filter {}
+    noncurrent_version_expiration {
+      noncurrent_days = 30
+    }
+  }
+}
+
+resource "aws_iam_policy" "ecs_task_s3_read" {
+  count       = var.environment == "prod" ? 1 : 0
+  name        = "cmap-prod-ecs-task-s3-read"
+  description = "Allows ecs_task_role to read AirFire staging S3 bucket and AWS Open Data S3 buckets"
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Action = [
+          "s3:GetObject",
+          "s3:ListBucket"
+        ]
+        Resource = concat(
+          [
+            aws_s3_bucket.ingest_staging[0].arn,
+            "${aws_s3_bucket.ingest_staging[0].arn}/*"
+          ],
+          var.ingest_extra_s3_bucket_arns,
+          [for arn in var.ingest_extra_s3_bucket_arns : "${arn}/*"]
+        )
+      }
+    ]
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "ecs_task_s3_read" {
+  count      = var.environment == "prod" ? 1 : 0
+  role       = aws_iam_role.ecs_task.name
+  policy_arn = aws_iam_policy.ecs_task_s3_read[0].arn
+}
+
 # ------------------------------------------------------------------------------
 # 3. Development-only Resources (MSSQL Container + EFS persistence)
 # ------------------------------------------------------------------------------
@@ -411,13 +495,17 @@ resource "aws_kms_alias" "rds" {
 
 resource "aws_db_parameter_group" "mssql" {
   count  = var.environment == "prod" ? 1 : 0
-  name   = "cmap-prod-mssql-ex-15"
-  family = "sqlserver-ex-15.0"
+  name   = "cmap-prod-mssql-web-15"
+  family = "sqlserver-web-15.0"
 
   parameter {
     name         = "rds.force_ssl"
     value        = "1"
     apply_method = "pending-reboot"
+  }
+
+  lifecycle {
+    create_before_destroy = true
   }
 
   tags = {
@@ -499,7 +587,7 @@ resource "aws_db_subnet_group" "cmap" {
 resource "aws_db_instance" "mssql" {
   count                           = var.environment == "prod" ? 1 : 0
   identifier                      = "cmap-db-instance"
-  engine                          = "sqlserver-ex"
+  engine                          = "sqlserver-web"
   engine_version                  = "15.00.4073.23.v1"
   instance_class                  = "db.t3.medium"
   allocated_storage               = 20
@@ -626,7 +714,7 @@ resource "aws_budgets_budget" "prod_monthly" {
   count        = var.environment == "prod" && var.alert_email != "" ? 1 : 0
   name         = "cmap-prod-monthly-budget"
   budget_type  = "COST"
-  limit_amount = "75"
+  limit_amount = "150"
   limit_unit   = "USD"
   time_unit    = "MONTHLY"
 
@@ -902,7 +990,9 @@ resource "aws_ecs_task_definition" "ingest" {
           { name = "DB_PORT", value = "1433" },
           { name = "DB_USER", value = local.db_username }
         ],
-        var.environment == "prod" ? [] : [
+        var.environment == "prod" ? [
+          { name = "INGEST_S3_BUCKET", value = aws_s3_bucket.ingest_staging[0].id }
+          ] : [
           { name = "DB_PASSWORD", value = local.db_password }
         ]
       )
