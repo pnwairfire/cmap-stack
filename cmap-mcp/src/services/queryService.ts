@@ -1,6 +1,7 @@
 import { validateDatasetAndVariable } from "../db/allowlist.js";
 import type { DbClient, SqlParamValue } from "../db/client.js";
 import { buildPageMeta, clampPagination, type PageMeta } from "../utils/pagination.js";
+import { resolveOptionalNonEmptyString } from "../utils/validation.js";
 
 const DEFAULT_QUERY_LIMIT = 100;
 const DEFAULT_NEAREST_DATASET = "tblAirNow";
@@ -357,10 +358,8 @@ export async function querySpatiotemporal(
 
   validateSpatialAndDepthBounds(input);
 
-  const deviceDeploymentId =
-    input.deviceDeploymentID !== undefined ? input.deviceDeploymentID.trim() : undefined;
   const normalizedDeviceId =
-    deviceDeploymentId !== undefined && deviceDeploymentId.length > 0 ? deviceDeploymentId : null;
+    resolveOptionalNonEmptyString(input.deviceDeploymentID, "deviceDeploymentID") ?? null;
 
   const { limit, offset } = clampPagination(input.limit, input.offset, DEFAULT_QUERY_LIMIT);
 
@@ -543,7 +542,11 @@ export async function findNearestStations(
     throw new Error("Invalid time range: startTime must be less than or equal to endTime.");
   }
 
-  const datasetName = input.datasetName?.trim() || DEFAULT_NEAREST_DATASET;
+  const datasetName = resolveOptionalNonEmptyString(
+    input.datasetName,
+    "datasetName",
+    DEFAULT_NEAREST_DATASET,
+  );
   const validated = await validateDatasetAndVariable(db, datasetName);
   const tableName = validated.tableName;
 

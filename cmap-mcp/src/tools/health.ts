@@ -69,6 +69,7 @@ export function registerHealthTools(server: McpServer, db: DbClient): void {
       inputSchema: z.object({
         datasetName: z
           .string()
+          .trim()
           .min(1)
           .optional()
           .describe("Allowlisted CMAP dataset or table name (default 'tblAirNow')."),

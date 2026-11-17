@@ -1,6 +1,7 @@
 import { validateDatasetAndVariable } from "../db/allowlist.js";
 import type { DbClient, SqlParamValue } from "../db/client.js";
 import { buildPageMeta, clampPagination, type PageMeta } from "../utils/pagination.js";
+import { resolveOptionalNonEmptyString } from "../utils/validation.js";
 
 const DEFAULT_ANALYTICS_LIMIT = 100;
 const DEFAULT_EXCEEDANCE_DATASET = "tblAirNow";
@@ -462,10 +463,8 @@ export async function aggregateTimeseries(
     );
   }
 
-  const deviceDeploymentId =
-    input.deviceDeploymentID !== undefined ? input.deviceDeploymentID.trim() : undefined;
   const normalizedDeviceId =
-    deviceDeploymentId !== undefined && deviceDeploymentId.length > 0 ? deviceDeploymentId : null;
+    resolveOptionalNonEmptyString(input.deviceDeploymentID, "deviceDeploymentID") ?? null;
 
   const target = await prepareAnalyticsTarget(db, {
     ...input,
@@ -606,8 +605,16 @@ export async function findExceedances(
   db: DbClient,
   input: FindExceedancesInput,
 ): Promise<FindExceedancesResult> {
-  const datasetName = input.datasetName?.trim() || DEFAULT_EXCEEDANCE_DATASET;
-  const variable = input.variable?.trim() || DEFAULT_EXCEEDANCE_VARIABLE;
+  const datasetName = resolveOptionalNonEmptyString(
+    input.datasetName,
+    "datasetName",
+    DEFAULT_EXCEEDANCE_DATASET,
+  );
+  const variable = resolveOptionalNonEmptyString(
+    input.variable,
+    "variable",
+    DEFAULT_EXCEEDANCE_VARIABLE,
+  );
   const threshold = input.threshold ?? DEFAULT_EXCEEDANCE_THRESHOLD;
   const rankBy: ExceedanceRankBy = input.rankBy ?? "peak";
 
@@ -741,11 +748,16 @@ export async function getNodeHealth(
   db: DbClient,
   input: NodeHealthInput = {},
 ): Promise<NodeHealthResult> {
-  const datasetName = input.datasetName?.trim() || DEFAULT_HEALTH_DATASET;
+  const datasetName = resolveOptionalNonEmptyString(
+    input.datasetName,
+    "datasetName",
+    DEFAULT_HEALTH_DATASET,
+  );
 
-  const catalogRes = await db.query<Record<string, unknown>>("EXEC [dbo].[uspCatalog]");
   const validated = await validateDatasetAndVariable(db, datasetName);
   const tableName = validated.tableName;
+
+  const catalogRes = await db.query<Record<string, unknown>>("EXEC [dbo].[uspCatalog]");
 
   const catalogEntries: CatalogEntryMatch[] = catalogRes.recordset
     .map((row) => ({

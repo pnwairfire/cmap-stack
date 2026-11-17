@@ -22,6 +22,18 @@ const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX_REQUESTS = 120;
 const MAX_JSON_BODY_BYTES = 1_048_576; // 1 MiB
 
+class HttpRequestError extends Error {
+  readonly status: number;
+  readonly jsonRpcCode: number;
+
+  constructor(status: number, jsonRpcCode: number, message: string) {
+    super(message);
+    this.name = "HttpRequestError";
+    this.status = status;
+    this.jsonRpcCode = jsonRpcCode;
+  }
+}
+
 /**
  * Constant-time Bearer token check against `expectedKey` using SHA-256 digests
  * so buffer lengths are always identical (32 bytes) with no length side-channel.
@@ -44,25 +56,45 @@ function isValidBearerToken(authHeader: string | undefined, expectedKey: string)
  * into a Web Standard `Request` suitable for `@modelcontextprotocol/server`.
  */
 function toWebRequest(req: ExpressRequest, signal: AbortSignal): Request {
-  const host = req.get("host") ?? "127.0.0.1";
-  const url = `${req.protocol}://${host}${req.originalUrl}`;
-  const headers = new Headers();
+  const rawHost = req.get("host");
+  const host = rawHost ?? "127.0.0.1";
 
-  for (const [key, value] of Object.entries(req.headers)) {
-    if (Array.isArray(value)) {
-      for (const item of value) {
-        headers.append(key, item);
-      }
-    } else if (value !== undefined) {
-      headers.set(key, value);
-    }
+  if (host.length === 0 || /[\s@/\\?#]/.test(host)) {
+    throw new HttpRequestError(400, -32600, "Bad Request: Invalid Host header");
   }
 
-  return new Request(url, {
-    method: req.method,
-    headers,
-    signal,
-  });
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(`${req.protocol}://${host}${req.originalUrl}`);
+  } catch {
+    throw new HttpRequestError(400, -32600, "Bad Request: Invalid Host header or request URL");
+  }
+
+  if (parsedUrl.username !== "" || parsedUrl.password !== "") {
+    throw new HttpRequestError(400, -32600, "Bad Request: Invalid Host header");
+  }
+
+  try {
+    const headers = new Headers();
+
+    for (const [key, value] of Object.entries(req.headers)) {
+      if (Array.isArray(value)) {
+        for (const item of value) {
+          headers.append(key, item);
+        }
+      } else if (value !== undefined) {
+        headers.set(key, value);
+      }
+    }
+
+    return new Request(parsedUrl, {
+      method: req.method,
+      headers,
+      signal,
+    });
+  } catch {
+    throw new HttpRequestError(400, -32600, "Bad Request: Invalid request headers or URL");
+  }
 }
 
 /**
@@ -222,6 +254,19 @@ export function createHttpApp(config: AppConfig, db: DbClient): express.Express 
       });
       await writeWebResponse(res, webResponse);
     } catch (err) {
+      if (err instanceof HttpRequestError) {
+        if (!res.headersSent) {
+          res.status(err.status).json({
+            jsonrpc: "2.0",
+            error: { code: err.jsonRpcCode, message: err.message },
+            id: null,
+          });
+        } else if (!res.writableEnded) {
+          res.end();
+        }
+        return;
+      }
+
       console.error("[cmap-mcp] Unhandled /mcp request error:", err);
       if (!res.headersSent) {
         res.status(500).json({
@@ -237,12 +282,17 @@ export function createHttpApp(config: AppConfig, db: DbClient): express.Express 
     }
   });
 
-  // Handle body-parser SyntaxError / PayloadTooLargeError cleanly without leaking stack traces
+  // Handle body-parser SyntaxError / PayloadTooLargeError / UnsupportedMediaTypeError cleanly without leaking stack traces
   app.use((err: unknown, _req: ExpressRequest, res: ExpressResponse, _next: NextFunction) => {
     const status =
       typeof err === "object" && err !== null && "status" in err && typeof err.status === "number"
         ? err.status
-        : 500;
+        : typeof err === "object" &&
+            err !== null &&
+            "statusCode" in err &&
+            typeof err.statusCode === "number"
+          ? err.statusCode
+          : 500;
 
     if (status === 400) {
       res.status(400).json({
@@ -257,6 +307,18 @@ export function createHttpApp(config: AppConfig, db: DbClient): express.Express 
       res.status(413).json({
         jsonrpc: "2.0",
         error: { code: -32000, message: "Request body exceeds 1mb limit" },
+        id: null,
+      });
+      return;
+    }
+
+    if (status === 415) {
+      res.status(415).json({
+        jsonrpc: "2.0",
+        error: {
+          code: -32000,
+          message: "Unsupported Media Type: Unsupported charset or media type",
+        },
         id: null,
       });
       return;

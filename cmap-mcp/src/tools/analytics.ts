@@ -128,18 +128,22 @@ export function registerAnalyticsTools(server: McpServer, db: DbClient): void {
       inputSchema: z.object({
         datasetName: z
           .string()
+          .trim()
           .min(1)
           .describe("Allowlisted CMAP dataset or table name (e.g. 'tblAirNow')."),
         variable: z
           .string()
+          .trim()
           .min(1)
           .describe("Registered variable short name column (e.g. 'pm25')."),
         startTime: z
           .string()
+          .trim()
           .min(1)
           .describe("Required inclusive start ISO-8601 timestamp (e.g. '2025-08-01T00:00:00Z')."),
         endTime: z
           .string()
+          .trim()
           .min(1)
           .describe("Required inclusive end ISO-8601 timestamp (e.g. '2025-08-31T23:59:59Z')."),
         granularity: z
@@ -162,6 +166,7 @@ export function registerAnalyticsTools(server: McpServer, db: DbClient): void {
           .describe("Optional maximum longitude (-180 to 180)."),
         deviceDeploymentID: z
           .string()
+          .trim()
           .min(1)
           .optional()
           .describe("Optional station deviceDeploymentID filter (for datasets with deviceDeploymentID)."),
@@ -227,11 +232,13 @@ export function registerAnalyticsTools(server: McpServer, db: DbClient): void {
       inputSchema: z.object({
         datasetName: z
           .string()
+          .trim()
           .min(1)
           .optional()
           .describe("Allowlisted CMAP dataset or table name (default 'tblAirNow')."),
         variable: z
           .string()
+          .trim()
           .min(1)
           .optional()
           .describe("Registered variable short name column (default 'pm25')."),
@@ -241,10 +248,12 @@ export function registerAnalyticsTools(server: McpServer, db: DbClient): void {
           .describe("Inclusive exceedance threshold (default 35.5 ug/m3 for PM2.5)."),
         startTime: z
           .string()
+          .trim()
           .min(1)
           .describe("Required inclusive start ISO-8601 timestamp (e.g. '2025-08-01T00:00:00Z')."),
         endTime: z
           .string()
+          .trim()
           .min(1)
           .describe("Required inclusive end ISO-8601 timestamp (e.g. '2025-08-31T23:59:59Z')."),
         latMin: z.number().min(-90).max(90).optional().describe("Optional minimum latitude (-90 to 90)."),

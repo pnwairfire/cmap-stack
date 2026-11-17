@@ -246,3 +246,48 @@ test("registerQueryTools wraps DB errors cleanly via formatMcpError", async () =
     await harness.close();
   }
 });
+
+test("registerQueryTools rejects whitespace-only deviceDeploymentID and datasetName at Zod schema validation", async () => {
+  let dbCalls = 0;
+  const trackingDb: DbClient = {
+    async query() {
+      dbCalls++;
+      return { recordset: [] };
+    },
+    async close() {},
+  };
+
+  const harness = createTestHarness(trackingDb);
+  await harness.connect();
+
+  try {
+    const qResp = await harness.sendRequest("tools/call", {
+      name: "cmap_query_spatiotemporal",
+      arguments: {
+        datasetName: "tblAirNow",
+        variable: "pm25",
+        startTime: "2025-08-01T00:00:00Z",
+        endTime: "2025-08-02T00:00:00Z",
+        deviceDeploymentID: "   ",
+      },
+    });
+    const qErr = qResp.error as { code?: number; message?: string } | undefined;
+    const qRes = qResp.result as { isError?: boolean } | undefined;
+    assert.ok(qErr !== undefined || qRes?.isError === true, "Expected schema validation error for whitespace deviceDeploymentID");
+
+    const nResp = await harness.sendRequest("tools/call", {
+      name: "cmap_nearest_stations",
+      arguments: {
+        lat: 47.6,
+        lon: -122.3,
+        datasetName: "   ",
+      },
+    });
+    const nErr = nResp.error as { code?: number; message?: string } | undefined;
+    const nRes = nResp.result as { isError?: boolean } | undefined;
+    assert.ok(nErr !== undefined || nRes?.isError === true, "Expected schema validation error for whitespace datasetName");
+    assert.equal(dbCalls, 0);
+  } finally {
+    await harness.close();
+  }
+});

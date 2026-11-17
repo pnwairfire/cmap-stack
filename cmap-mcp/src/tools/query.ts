@@ -114,20 +114,24 @@ export function registerQueryTools(server: McpServer, db: DbClient): void {
       inputSchema: z.object({
         datasetName: z
           .string()
+          .trim()
           .min(1)
           .describe("Allowlisted CMAP dataset or table name (e.g. 'tblAirNow')."),
         variable: z
           .string()
+          .trim()
           .min(1)
           .describe("Registered variable short name column (e.g. 'pm25')."),
         startTime: z
           .string()
+          .trim()
           .min(1)
           .describe(
             "Required inclusive start timestamp in ISO-8601 format (e.g. '2025-08-01T00:00:00Z').",
           ),
         endTime: z
           .string()
+          .trim()
           .min(1)
           .describe(
             "Required inclusive end timestamp in ISO-8601 format (e.g. '2025-08-02T00:00:00Z').",
@@ -150,6 +154,7 @@ export function registerQueryTools(server: McpServer, db: DbClient): void {
         depthMax: z.number().optional().describe("Optional maximum depth in meters."),
         deviceDeploymentID: z
           .string()
+          .trim()
           .min(1)
           .optional()
           .describe("Optional station deviceDeploymentID filter (for datasets with deviceDeploymentID)."),
@@ -226,16 +231,19 @@ export function registerQueryTools(server: McpServer, db: DbClient): void {
           .describe("Maximum nearest stations to return (default 5; clamped to 1..25)."),
         datasetName: z
           .string()
+          .trim()
           .min(1)
           .optional()
           .describe("Allowlisted CMAP dataset or table name (default 'tblAirNow')."),
         startTime: z
           .string()
+          .trim()
           .min(1)
           .optional()
           .describe("Optional inclusive start ISO-8601 timestamp filter."),
         endTime: z
           .string()
+          .trim()
           .min(1)
           .optional()
           .describe("Optional inclusive end ISO-8601 timestamp filter."),

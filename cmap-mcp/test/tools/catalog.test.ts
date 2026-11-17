@@ -242,3 +242,30 @@ test("registerCatalogTools wraps DB errors cleanly via formatMcpError", async ()
     await harness.close();
   }
 });
+
+test("registerCatalogTools rejects whitespace-only datasetName in cmap_list_stations at Zod schema validation", async () => {
+  let dbCalls = 0;
+  const trackingDb: DbClient = {
+    async query() {
+      dbCalls++;
+      return { recordset: [] };
+    },
+    async close() {},
+  };
+
+  const harness = createTestHarness(trackingDb);
+  await harness.connect();
+
+  try {
+    const resp = await harness.sendRequest("tools/call", {
+      name: "cmap_list_stations",
+      arguments: { datasetName: "   " },
+    });
+    const err = resp.error as { code?: number } | undefined;
+    const res = resp.result as { isError?: boolean } | undefined;
+    assert.ok(err !== undefined || res?.isError === true, "Expected schema validation error for whitespace datasetName");
+    assert.equal(dbCalls, 0);
+  } finally {
+    await harness.close();
+  }
+});

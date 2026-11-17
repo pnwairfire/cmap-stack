@@ -1,6 +1,7 @@
 import { validateDatasetAndVariable } from "../db/allowlist.js";
 import type { DbClient } from "../db/client.js";
 import { buildPageMeta, clampPagination, type PageMeta } from "../utils/pagination.js";
+import { resolveOptionalNonEmptyString } from "../utils/validation.js";
 
 const DEFAULT_DATASETS_LIMIT = 50;
 const DEFAULT_STATIONS_LIMIT = 100;
@@ -513,7 +514,11 @@ export async function listStations(
   db: DbClient,
   input: ListStationsInput = {},
 ): Promise<ListStationsResult> {
-  const datasetName = input.datasetName?.trim() || DEFAULT_STATIONS_DATASET;
+  const datasetName = resolveOptionalNonEmptyString(
+    input.datasetName,
+    "datasetName",
+    DEFAULT_STATIONS_DATASET,
+  );
 
   if (
     input.latMin !== undefined &&

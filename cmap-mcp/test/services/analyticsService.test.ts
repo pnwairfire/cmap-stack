@@ -452,3 +452,66 @@ test("getNodeHealth falls back to distinct (lat, lon) station count when deviceD
   assert.equal(health.rowCount, 500);
   assert.ok(calls.some((c) => /SELECT DISTINCT \[lat\], \[lon\]/i.test(c.sql)));
 });
+
+test("aggregateTimeseries, findExceedances, and getNodeHealth reject whitespace-only deviceDeploymentID, datasetName, and variable", async () => {
+  const { db, calls } = createMockDb(() => []);
+
+  for (const blank of ["", "   "]) {
+    await assert.rejects(
+      () =>
+        aggregateTimeseries(db, {
+          datasetName: "tblAirNow",
+          variable: "pm25",
+          startTime: "2025-08-01T00:00:00Z",
+          endTime: "2025-08-02T00:00:00Z",
+          deviceDeploymentID: blank,
+        }),
+      /Invalid deviceDeploymentID/i,
+    );
+
+    await assert.rejects(
+      () =>
+        findExceedances(db, {
+          datasetName: blank,
+          startTime: "2025-08-01T00:00:00Z",
+          endTime: "2025-08-02T00:00:00Z",
+        }),
+      /Invalid datasetName/i,
+    );
+
+    await assert.rejects(
+      () =>
+        findExceedances(db, {
+          variable: blank,
+          startTime: "2025-08-01T00:00:00Z",
+          endTime: "2025-08-02T00:00:00Z",
+        }),
+      /Invalid variable/i,
+    );
+
+    await assert.rejects(
+      () => getNodeHealth(db, { datasetName: blank }),
+      /Invalid datasetName/i,
+    );
+  }
+
+  assert.equal(calls.length, 0);
+});
+
+test("getNodeHealth validates dataset allowlist before executing EXEC dbo.uspCatalog", async () => {
+  const { db, calls } = createMockDb((sql) => {
+    if (/SELECT TOP 1/i.test(sql)) {
+      return [];
+    }
+    throw new Error(`Unexpected query executed after failed allowlist check: ${sql}`);
+  });
+
+  await assert.rejects(
+    () => getNodeHealth(db, { datasetName: "tblBogus; DROP TABLE tblAirNow" }),
+    /not registered/i,
+  );
+
+  assert.equal(calls.length, 1);
+  assert.match(calls[0]!.sql, /SELECT TOP 1/i);
+  assert.ok(!calls.some((c) => /uspCatalog/i.test(c.sql)));
+});

@@ -255,10 +255,12 @@ export function registerCatalogTools(server: McpServer, db: DbClient): void {
       inputSchema: z.object({
         datasetName: z
           .string()
+          .trim()
           .min(1)
           .describe("CMAP dataset name or table name registered in tblDatasets/tblVariables (e.g. 'tblAirNow')."),
         variableShortName: z
           .string()
+          .trim()
           .min(1)
           .optional()
           .describe("Optional variable short name column (e.g. 'pm25')."),
@@ -301,6 +303,7 @@ export function registerCatalogTools(server: McpServer, db: DbClient): void {
       inputSchema: z.object({
         datasetName: z
           .string()
+          .trim()
           .min(1)
           .optional()
           .describe("Allowlisted dataset or table name (default 'tblAirNow')."),

@@ -191,3 +191,30 @@ test("registerHealthTools wraps DB auth/connection errors via formatMcpError", a
     await harness.close();
   }
 });
+
+test("registerHealthTools rejects whitespace-only datasetName at Zod schema validation", async () => {
+  let dbCalls = 0;
+  const trackingDb: DbClient = {
+    async query() {
+      dbCalls++;
+      return { recordset: [] };
+    },
+    async close() {},
+  };
+
+  const harness = createTestHarness(trackingDb);
+  await harness.connect();
+
+  try {
+    const resp = await harness.sendRequest("tools/call", {
+      name: "cmap_node_health",
+      arguments: { datasetName: "   " },
+    });
+    const err = resp.error as { code?: number } | undefined;
+    const res = resp.result as { isError?: boolean } | undefined;
+    assert.ok(err !== undefined || res?.isError === true, "Expected schema validation error for whitespace datasetName");
+    assert.equal(dbCalls, 0);
+  } finally {
+    await harness.close();
+  }
+});

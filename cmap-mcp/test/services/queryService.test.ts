@@ -512,3 +512,33 @@ test("findNearestStations casts @lat, @lon, s.[lat], and s.[lon] to float before
   assert.match(sql, /RADIANS\(CAST\(s\.\[lat\] AS float\)\)/i);
   assert.match(sql, /RADIANS\(CAST\(s\.\[lon\] AS float\)\)/i);
 });
+
+test("querySpatiotemporal and findNearestStations reject whitespace-only deviceDeploymentID and datasetName", async () => {
+  const { db, calls } = createMockDb(() => []);
+
+  for (const blank of ["", "   "]) {
+    await assert.rejects(
+      () =>
+        querySpatiotemporal(db, {
+          datasetName: "tblAirNow",
+          variable: "pm25",
+          startTime: "2025-08-01T00:00:00Z",
+          endTime: "2025-08-02T00:00:00Z",
+          deviceDeploymentID: blank,
+        }),
+      /Invalid deviceDeploymentID/i,
+    );
+
+    await assert.rejects(
+      () =>
+        findNearestStations(db, {
+          lat: 47.6,
+          lon: -122.3,
+          datasetName: blank,
+        }),
+      /Invalid datasetName/i,
+    );
+  }
+
+  assert.equal(calls.length, 0);
+});

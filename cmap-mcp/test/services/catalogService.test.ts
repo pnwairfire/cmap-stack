@@ -487,3 +487,16 @@ test("listStations enforces non-null lat/lon in SQL and excludes null coordinate
   assert.equal(result.stations[0]?.lat, 47.6);
   assert.equal(result.stations[0]?.lon, -122.3);
 });
+
+test("listStations rejects explicitly passed whitespace-only datasetName instead of falling back", async () => {
+  const { db, calls } = createMockDb(() => []);
+
+  for (const blank of ["", "   "]) {
+    await assert.rejects(
+      () => listStations(db, { datasetName: blank }),
+      /Invalid datasetName/i,
+    );
+  }
+
+  assert.equal(calls.length, 0);
+});

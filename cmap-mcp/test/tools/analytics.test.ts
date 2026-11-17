@@ -209,3 +209,48 @@ test("registerAnalyticsTools wraps DB errors via formatMcpError", async () => {
     await harness.close();
   }
 });
+
+test("registerAnalyticsTools rejects whitespace-only deviceDeploymentID and datasetName at Zod schema validation", async () => {
+  let dbCalls = 0;
+  const trackingDb: DbClient = {
+    async query() {
+      dbCalls++;
+      return { recordset: [] };
+    },
+    async close() {},
+  };
+
+  const harness = createTestHarness(trackingDb);
+  await harness.connect();
+
+  try {
+    const aggResp = await harness.sendRequest("tools/call", {
+      name: "cmap_aggregate_timeseries",
+      arguments: {
+        datasetName: "tblAirNow",
+        variable: "pm25",
+        startTime: "2025-08-01T00:00:00Z",
+        endTime: "2025-08-02T00:00:00Z",
+        deviceDeploymentID: "   ",
+      },
+    });
+    const aggErr = aggResp.error as { code?: number } | undefined;
+    const aggRes = aggResp.result as { isError?: boolean } | undefined;
+    assert.ok(aggErr !== undefined || aggRes?.isError === true, "Expected schema validation error for whitespace deviceDeploymentID");
+
+    const excResp = await harness.sendRequest("tools/call", {
+      name: "cmap_find_exceedances",
+      arguments: {
+        datasetName: "   ",
+        startTime: "2025-08-01T00:00:00Z",
+        endTime: "2025-08-02T00:00:00Z",
+      },
+    });
+    const excErr = excResp.error as { code?: number } | undefined;
+    const excRes = excResp.result as { isError?: boolean } | undefined;
+    assert.ok(excErr !== undefined || excRes?.isError === true, "Expected schema validation error for whitespace datasetName");
+    assert.equal(dbCalls, 0);
+  } finally {
+    await harness.close();
+  }
+});

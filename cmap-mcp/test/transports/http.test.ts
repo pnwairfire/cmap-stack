@@ -339,3 +339,90 @@ test("resolveTransportMode prefers --http / --stdio flags and falls back to conf
     /Conflicting CLI flags/,
   );
 });
+
+async function sendRawHttpRequest(
+  baseUrl: string,
+  options: {
+    method: string;
+    path: string;
+    headers: Record<string, string>;
+    body?: string;
+  },
+): Promise<{ status: number; body: string }> {
+  const url = new URL(baseUrl);
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      {
+        hostname: url.hostname,
+        port: Number(url.port),
+        path: options.path,
+        method: options.method,
+        headers: options.headers,
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on("data", (chunk: Buffer) => chunks.push(chunk));
+        res.on("end", () => {
+          resolve({
+            status: res.statusCode ?? 0,
+            body: Buffer.concat(chunks).toString("utf8"),
+          });
+        });
+      },
+    );
+    req.on("error", reject);
+    if (options.body !== undefined) {
+      req.write(options.body);
+    }
+    req.end();
+  });
+}
+
+test("POST /mcp returns 415 for unsupported JSON charset and 400 for malformed Host header", async () => {
+  const srv = await startTestServer(makeTestConfig({ mcpApiKey: undefined }), createMockDb());
+  try {
+    // 1. Unsupported charset (e.g., iso-8859-1) from express.json() -> 415 JSON-RPC error, not 500
+    const charsetRes = await fetch(`${srv.baseUrl}/mcp`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json; charset=iso-8859-1",
+        Accept: "application/json, text/event-stream",
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+    });
+    assert.equal(charsetRes.status, 415);
+    const charsetJson = (await charsetRes.json()) as {
+      jsonrpc: string;
+      error: { code: number; message: string };
+    };
+    assert.equal(charsetJson.jsonrpc, "2.0");
+    assert.equal(charsetJson.error.code, -32000);
+    assert.match(charsetJson.error.message, /Unsupported Media Type/i);
+
+    // 2. Malformed Host headers -> 400 Bad Request JSON-RPC error, not 500
+    const validBody = JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" });
+    for (const badHost of ["invalid host", "bad:port", "user@evil.com"]) {
+      const hostRes = await sendRawHttpRequest(srv.baseUrl, {
+        method: "POST",
+        path: "/mcp",
+        headers: {
+          Host: badHost,
+          "Content-Type": "application/json",
+          Accept: "application/json, text/event-stream",
+          "Content-Length": String(Buffer.byteLength(validBody)),
+        },
+        body: validBody,
+      });
+      assert.equal(hostRes.status, 400, `Expected 400 for Host "${badHost}", got ${hostRes.status}: ${hostRes.body}`);
+      const hostJson = JSON.parse(hostRes.body) as {
+        jsonrpc: string;
+        error: { code: number; message: string };
+      };
+      assert.equal(hostJson.jsonrpc, "2.0");
+      assert.equal(hostJson.error.code, -32600);
+      assert.match(hostJson.error.message, /Bad Request/i);
+    }
+  } finally {
+    await srv.close();
+  }
+});
