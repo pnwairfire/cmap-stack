@@ -1,0 +1,53 @@
+# CRESST Type 3 Report Materials: Section 2.3 (Fire and Smoke Data Node)
+
+## Table 1: Summary of Data Holdings in the AirFire CMAP Data Node
+
+| Data Category | Variables | Spatial Coverage | Spatial Resolution | Temporal Coverage | Temporal Resolution | Volume / Scale | Source(s) |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Surface air quality | `pm25` (`UG/M3`, Ambient PM2.5 Concentration) | North America (`17.26° N` to `70.13° N`, `-161.79° W` to `-60.17° W`) | 2,020 point monitoring stations (irregular) | `2022-01-01` to `2026-01-02` (UTC) | Hourly | 42,086,015 observations (`7,432 MB` in `dbo.tblAirNow`) | US EPA AirNow / USFS AirFire |
+
+---
+
+## Figure 2: Architecture of the Fire and Smoke Data Node
+
+```mermaid
+flowchart LR
+    subgraph AirFire_Data["Data Sources and Ingestion"]
+        Files["AirNow Hourly Data & Metadata<br/>(2022-2025 CSV / Parquet)"]
+        ECS["AWS ECS Fargate Spot<br/>(cmap-ingest: uv + pyodbc + RDS CA)"]
+        Files --> ECS
+    end
+
+    subgraph AirFire_AWS["AirFire AWS Account (us-west-2)"]
+        RDS[("AWS RDS SQL Server Express<br/>Opedia Database (tblAirNow)<br/>KMS Encrypted · Enforced TLS (rds.force_ssl=1)<br/>30-Day Backups · Deletion Protection")]
+        CW["CloudWatch Alarms & SNS<br/>(FreeStorage, CPU, Connections)"]
+        ECS -- "TLS :1433 (dbadmin)" --> RDS
+        RDS --> CW
+    end
+
+    subgraph UW_CMAP["University of Washington CMAP"]
+        API["UW cmap-node-api<br/>(tblDataset_Servers Linked Node)"]
+        UI["UW CMAP Web Portal<br/>(cmap-react)"]
+        API <--> UI
+    end
+
+    API -- "TLS :1433 (uw_cmap_reader)<br/>Strict UW IP Allowlist" --> RDS
+```
+
+---
+
+## Figure 3: Geographic and Temporal Coverage
+
+See [fig3_airnow_coverage.png](figures/fig3_airnow_coverage.png) for the geographic distribution of the 2,020 AirNow monitoring stations (`2022–2025`) and annual observation counts (`9.64M` in 2022, `10.20M` in 2023, `10.71M` in 2024, `11.59M` in 2025; `42.09M` total deduplicated rows).
+
+---
+
+## UW CMAP Integration Reference
+
+- **SQL Server Endpoint**: `cmap-db-instance.cx7b6gvf3kxs.us-west-2.rds.amazonaws.com`
+- **Port**: `1433`
+- **Database**: `Opedia`
+- **Read-Only Login**: `uw_cmap_reader` (`db_datareader` + `EXECUTE` on `dbo`)
+- **TLS**: Enforced (`Encrypt=yes;TrustServerCertificate=no` with AWS RDS `us-west-2` / global CA bundle)
+- **Catalog Verification**: `EXEC dbo.uspCatalog` returns `('pm25', 'tblAirNow', 'Ambient PM2.5 Concentration', 'UG/M3', 'Observation', 'In-Situ')`
+- **Network Prerequisite**: Add UW CMAP API egress IP/CIDR(s) to `uw_allowed_cidrs` in `deploy/environments/prod` (`TF_VAR_uw_allowed_cidrs`) before UW connects.

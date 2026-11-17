@@ -1,0 +1,12 @@
+.git
+.venv
+**/.venv
+**/__pycache__
+**/node_modules
+deploy
+cmap-react
+cmap-node-api
+scratch
+.agents
+docs
+error.log
