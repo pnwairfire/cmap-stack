@@ -157,9 +157,22 @@ resource "aws_iam_policy" "github_actions_deploy" {
           "elasticloadbalancing:*",
           "elasticfilesystem:*",
           "servicediscovery:*",
-          "budgets:*"
+          "budgets:*",
+          "route53:*",
+          "acm:*"
         ]
         Resource = "*"
+      },
+      {
+        Sid    = "S3IngestStagingBuckets"
+        Effect = "Allow"
+        Action = [
+          "s3:*"
+        ]
+        Resource = [
+          "arn:aws:s3:::cmap-*",
+          "arn:aws:s3:::cmap-*/*"
+        ]
       },
       {
         Sid    = "ScopedIAMRoleManagement"
