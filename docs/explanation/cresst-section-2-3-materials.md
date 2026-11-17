@@ -75,3 +75,12 @@ See [fig3_airnow_coverage.png](../figures/fig3_airnow_coverage.png) for the geog
 - **TLS**: Enforced (`Encrypt=yes;TrustServerCertificate=no` with AWS RDS `us-west-2` / global CA bundle)
 - **Catalog Verification**: `EXEC dbo.uspCatalog` returns both `('pm25', 'tblAirNow', 'UG/M3')` and `('frp', 'tblHMS_Fire_Points', 'MW')` as `uw_cmap_reader` over enforced TLS
 - **Network Prerequisite**: Add UW CMAP API egress IP/CIDR(s) to `uw_allowed_cidrs` in `deploy/environments/prod` (`TF_VAR_uw_allowed_cidrs`) before UW connects.
+
+---
+
+## Infrastructure Cost Summary (`prod`, `us-west-2`)
+
+- **RDS SQL Server Web (`db.t3.medium`, Single-AZ, License Included)**: `~$121.18/mo` (`$0.1660/hr`, upgraded from `sqlserver-ex` at `~$64.24/mo` to lift the 10 GB per-database cap for full 2022–2025 AirNow + HMS fire holdings).
+- **Storage (`gp3`, 20–100 GB autoscale)** & **30-day Backups**: `~$2.30–$11.50/mo` (`$0.115/GB-mo`).
+- **Ingestion (`cmap-ingest` on ECS Fargate Spot + S3 Staging)**: On-demand only (~pennies per batch run; `~$58/mo` in fixed Interface VPC Endpoint charges eliminated by running batch tasks in public subnets).
+- **Guardrail**: `$150/mo` forecasted AWS Budget alert (`aws_budgets_budget.prod_monthly`).
