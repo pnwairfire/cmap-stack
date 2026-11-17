@@ -1,4 +1,15 @@
-# CRESST Type 3 Report Materials: Sections 2.2 & 2.3 (MCP Server and Fire & Smoke Data Node)
+# CRESST Type 3 Report Materials: Sections 2.1, 2.2, and 2.3
+
+## Section 2.1: Diátaxis Documentation Suite and Playbook
+
+The repository now includes a structured [Diátaxis documentation hub](../README.md) serving as the technical playbook for deploying and extending the CMAP data node:
+
+- **Tutorials**: [Local Quickstart](../tutorials/local-quickstart.md), [Ingesting a Custom Dataset](../tutorials/ingest-custom-dataset.md)
+- **How-To Guides**: [Bootstrap AWS Infrastructure](../how-to/bootstrap-aws.md), [Deploy Environments](../how-to/deploy-environments.md), [Run Ingest Tasks](../how-to/run-ingest-tasks.md)
+- **Reference**: [Repository Layout](../reference/repository-layout.md), [AWS Environments](../reference/aws-environments.md), [Environment Costs](../reference/environment-costs.md), [Terraform and CI/CD](../reference/terraform-and-cicd.md)
+- **Explanation**: [System Architecture](architecture.md), [Data Model and AirNow](data-model-and-airnow.md), [CI/CD and IaC Design](cicd-and-iac.md)
+
+---
 
 ## Figure 1: Schematic Diagram of the `cmap-mcp` Server Architecture
 
@@ -24,6 +35,7 @@ flowchart LR
 | Data Category | Variables | Spatial Coverage | Spatial Resolution | Temporal Coverage | Temporal Resolution | Volume / Scale | Source(s) |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | Surface air quality | `pm25` (`UG/M3`, Ambient PM2.5 Concentration) | North America (`17.26° N` to `70.13° N`, `-161.79° W` to `-60.17° W`) | 2,020 point monitoring stations (irregular) | `2022-01-01` to `2026-01-02` (UTC) | Hourly | 42,086,015 observations (`7,432 MB` in `dbo.tblAirNow`) | US EPA AirNow / USFS AirFire |
+| Satellite active fire detections | `frp` (`MW`, Fire Radiative Power), `satellite`, `method`, `ecosystem` | North America | Point detections (MODIS / VIIRS / GOES / AVHRR) | `2022–2025` | Sub-daily / per-overpass | `dbo.tblHMS_Fire_Points` (ingestion in progress) | NOAA NESDIS HMS / USFS AirFire |
 
 ---
 
@@ -32,14 +44,16 @@ flowchart LR
 ```mermaid
 flowchart LR
     subgraph AirFire_Data["Data Sources and Ingestion"]
-        Files["AirNow Hourly Data & Metadata<br/>(2022-2025 CSV / Parquet)"]
-        ECS["AWS ECS Fargate Spot<br/>(cmap-ingest: uv + pyodbc + RDS CA)"]
-        Files --> ECS
+        S3[("AirFire S3 Staging &<br/>AWS Open Data S3")]
+        HMS["NOAA HMS Daily<br/>Fire Detections (HTTPS)"]
+        ECS["AWS ECS Fargate Spot<br/>(cmap-ingest: uv + boto3 + pyodbc + RDS CA)"]
+        S3 --> ECS
+        HMS --> ECS
     end
 
     subgraph AirFire_AWS["AirFire AWS Account (us-west-2)"]
-        RDS[("AWS RDS SQL Server Express<br/>Opedia Database (tblAirNow)<br/>KMS Encrypted · Enforced TLS (rds.force_ssl=1)<br/>30-Day Backups · Deletion Protection")]
-        CW["CloudWatch Alarms & SNS<br/>(FreeStorage, CPU, Connections)"]
+        RDS[("AWS RDS SQL Server Express<br/>Opedia Database (tblAirNow, tblHMS_Fire_Points)<br/>KMS Encrypted · Enforced TLS (rds.force_ssl=1)<br/>30-Day Backups · Deletion Protection")]
+        CW["CloudWatch Alarms & SNS<br/>(FreeStorage, CPU, Connections, $75 Budget)"]
         ECS -- "TLS :1433 (dbadmin)" --> RDS
         RDS --> CW
     end
