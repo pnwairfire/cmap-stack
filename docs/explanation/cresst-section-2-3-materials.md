@@ -23,7 +23,8 @@ flowchart LR
 
 | Data Category | Variables | Spatial Coverage | Spatial Resolution | Temporal Coverage | Temporal Resolution | Volume / Scale | Source(s) |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| Surface air quality | `pm25` (`UG/M3`, Ambient PM2.5 Concentration) | North America (`17.26° N` to `70.13° N`, `-161.79° W` to `-60.17° W`) | 2,020 point monitoring stations (irregular) | `2022-01-01` to `2026-01-02` (UTC) | Hourly | 42,086,015 observations (`7,432 MB` in `dbo.tblAirNow`) | US EPA AirNow / USFS AirFire |
+| Surface air quality | `pm25` (`UG/M3`, Ambient PM2.5 Concentration) | North America (`17.26° N` to `70.13° N`, `-161.79° W` to `-60.17° W`) | 2,020 point monitoring stations (irregular) | `2022-01-01` to `2026-01-02` (UTC) | Hourly | 42,086,015 observations (`dbo.tblAirNow`) | US EPA AirNow / USFS AirFire |
+| Satellite active fire detections | `frp` (`MW`, Fire Radiative Power), `satellite`, `method`, `ecosystem` | North America & Western Hemisphere HMS coverage | Point detections (MODIS / VIIRS / GOES / AVHRR) | `2022-01-01` to `2026-01-01` (UTC) | Sub-daily / per-overpass | 28,188,616 detections (`dbo.tblHMS_Fire_Points`; `11,912 MB` total `Opedia` DB) | NOAA NESDIS HMS / USFS AirFire |
 
 ---
 
@@ -32,14 +33,16 @@ flowchart LR
 ```mermaid
 flowchart LR
     subgraph AirFire_Data["Data Sources and Ingestion"]
-        Files["AirNow Hourly Data & Metadata<br/>(2022-2025 CSV / Parquet)"]
-        ECS["AWS ECS Fargate Spot<br/>(cmap-ingest: uv + pyodbc + RDS CA)"]
-        Files --> ECS
+        S3[("AirFire S3 Staging &<br/>AWS Open Data S3")]
+        HMS["NOAA HMS Daily<br/>Fire Detections (HTTPS)"]
+        ECS["AWS ECS Fargate Spot<br/>(cmap-ingest: uv + boto3 + pyodbc + RDS CA)"]
+        S3 --> ECS
+        HMS --> ECS
     end
 
     subgraph AirFire_AWS["AirFire AWS Account (us-west-2)"]
-        RDS[("AWS RDS SQL Server Express<br/>Opedia Database (tblAirNow)<br/>KMS Encrypted · Enforced TLS (rds.force_ssl=1)<br/>30-Day Backups · Deletion Protection")]
-        CW["CloudWatch Alarms & SNS<br/>(FreeStorage, CPU, Connections)"]
+        RDS[("AWS RDS SQL Server Web<br/>Opedia Database (tblAirNow, tblHMS_Fire_Points)<br/>KMS Encrypted · Enforced TLS (rds.force_ssl=1)<br/>30-Day Backups · Deletion Protection")]
+        CW["CloudWatch Alarms & SNS<br/>(FreeStorage, CPU, Connections, $150 Budget)"]
         ECS -- "TLS :1433 (dbadmin)" --> RDS
         RDS --> CW
     end
