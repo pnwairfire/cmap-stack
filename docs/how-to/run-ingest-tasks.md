@@ -35,16 +35,15 @@ Required and optional environment variables:
 | `DB_TLS_VERIFY` | No | `true` | Set to `false` for local Docker SQL Server with a self-signed certificate. |
 | `UW_READER_PASSWORD` | No | `""` | If set, creates or updates the `uw_cmap_reader` login and `Opedia` user. |
 
-Run against a local Docker SQL Server container:
+Run from the `cmap-stack` root directory against a local Docker SQL Server container (so `init_db.py` can locate `DB/mssql/db_init.sql` and `DB/mssql/build/`):
 
 ```bash
-cd DBIngest
 DB_SERVER=localhost \
 DB_PORT=1433 \
 DB_USER=sa \
 DB_PASSWORD="<MSSQL_SA_PASSWORD>" \
 DB_TLS_VERIFY=false \
-uv run python init_db.py
+uv run --project DBIngest python DBIngest/init_db.py
 ```
 
 ### 3. Ingest AirNow PM2.5 Data (`ingest_airnow.py`)

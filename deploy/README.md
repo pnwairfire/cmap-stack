@@ -33,7 +33,7 @@ deploy/
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Local** | `local/` | Local Docker Daemon | Local `terraform.tfstate` | Enabled (Docker containers) | MSSQL container (`1433`); local host Python `DBIngest` |
 | **AWS Dev** | `environments/dev/` | AWS ECS / Fargate Spot | S3 (`cmap-terraform-state`) | Enabled (`enable_web_stack = true`, public subnets + ALB) | MSSQL container (`db.cmap.local`) + `cmap-ingest-dev` ECR |
-| **AWS Prod** | `environments/prod/` | AWS RDS + ECS Fargate | S3 (`cmap-terraform-state`) | **Disabled** (`enable_web_stack = false`, `enable_alb = false`) | Amazon RDS for SQL Server (private subnets) + `cmap-ingest` ECR/ECS task runner |
+| **AWS Prod** | `environments/prod/` | AWS RDS + ECS Fargate | S3 (`cmap-terraform-state`) | **Disabled** (`enable_web_stack = false`, `enable_alb = false`) | Amazon RDS for SQL Server (public subnets, SG-restricted, TLS + KMS) + `cmap-ingest` ECR/ECS task runner |
 
 ---
 

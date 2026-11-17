@@ -116,4 +116,4 @@ Used when provisioning the local stack with Terraform instead of Docker Compose.
 | `DB_PORT` | `1433` | `1433` | Target SQL Server port. |
 | `DB_USER` | `sa` | `var.aws_db_username` (`dbadmin`) | Database login. |
 | `DB_PASSWORD` | Plaintext env (`var.mssql_sa_password`) | Secrets Manager (`cmap-prod-db-password`) | Database password. |
-| `UW_READER_PASSWORD` | GitHub Actions `RunTask` override | GitHub Actions `RunTask` override | Password for the `uw_reader` SQL login created by `init_db.py`. |
+| `UW_READER_PASSWORD` | GitHub Actions `RunTask` override | GitHub Actions `RunTask` override | Password for the `uw_cmap_reader` SQL login created by `init_db.py`. |

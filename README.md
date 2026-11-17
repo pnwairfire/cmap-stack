@@ -35,7 +35,7 @@ flowchart LR
     end
 
     subgraph ProdAWS["AWS prod (DB-Only: enable_web_stack = false)"]
-        RDS["Amazon RDS for SQL Server (Private Subnets)"]
+        RDS["Amazon RDS for SQL Server (Public Subnets + SG Restricted)"]
     end
 
     AN --> PY

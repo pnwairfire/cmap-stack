@@ -171,7 +171,7 @@ If you configured `DBIngest/login/credentials.py`, you can also run the standalo
 DB_TLS_VERIFY=false uv run --project DBIngest python DBIngest/insert_airnow_2025.py
 ```
 
-Both commands create `dbo.tblAirNow`, bulk-load the 2025 observations, compute summary statistics, and register the dataset in `tblDatasets`, `tblVariables`, `tblDataset_Stats`, and `tblKeywords`.
+Both commands bulk-load the 2025 observations, compute summary statistics, and register the dataset in `tblDatasets`, `tblVariables`, `tblDataset_Stats`, and `tblKeywords`. Option A (`ingest_airnow.py`) writes to `dbo.tblAirNow`, whereas Option B (`insert_airnow_2025.py`) writes to `dbo.tblAirNow_2025` (and downsamples to 6-hourly resolution when `DB_SERVER` contains `dev` or `local`).
 
 ---
 

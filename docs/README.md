@@ -42,8 +42,6 @@ Welcome to the `cmap-stack` documentation hub. Documentation is organized using 
 
 ## Complete Documentation Index
 
-*(Note: Links to individual quadrant pages resolve as the Diátaxis documentation migration completes.)*
-
 ### Tutorials (`tutorials/`)
 
 - [Local Quickstart](tutorials/local-quickstart.md) — Zero to a running local CMAP stack with Docker Compose and AirNow test data.
