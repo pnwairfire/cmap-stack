@@ -52,5 +52,31 @@ services:
       - api
     restart: unless-stopped
 
+  cmap-mcp:
+    build:
+      context: ./cmap-mcp
+      dockerfile: Dockerfile
+    container_name: cmap_mcp
+    profiles:
+      - mcp
+    ports:
+      - "${CMAP_MCP_PORT:-3001}:3001"
+    environment:
+      - NODE_ENV=production
+      - MCP_TRANSPORT=http
+      - PORT=3001
+      - MSSQL_HOST=db
+      - MSSQL_PORT=1433
+      - MSSQL_DATABASE=Opedia
+      - MSSQL_USER=${CMAP_MCP_MSSQL_USER:-sa}
+      - MSSQL_PASSWORD=${CMAP_MCP_MSSQL_PASSWORD:-${MSSQL_SA_PASSWORD}}
+      - MSSQL_ENCRYPT=${CMAP_MCP_MSSQL_ENCRYPT:-true}
+      - MSSQL_TRUST_SERVER_CERT=${CMAP_MCP_MSSQL_TRUST_SERVER_CERT:-true}
+      - MSSQL_CA_CERT_PATH=${CMAP_MCP_MSSQL_CA_CERT_PATH:-}
+      - MCP_API_KEY=${MCP_API_KEY:-}
+    depends_on:
+      - db
+    restart: unless-stopped
+
 volumes:
   mssql_data:

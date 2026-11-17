@@ -1,4 +1,23 @@
-# CRESST Type 3 Report Materials: Section 2.3 (Fire and Smoke Data Node)
+# CRESST Type 3 Report Materials: Sections 2.2 & 2.3 (MCP Server and Fire & Smoke Data Node)
+
+## Figure 1: Schematic Diagram of the `cmap-mcp` Server Architecture
+
+```mermaid
+flowchart LR
+    LLM["AI / LLM Clients<br/>(Claude, Antigravity, Cursor, Custom Agents)"]
+    subgraph MCP["cmap-mcp (TypeScript / Node 22, Read-Only)"]
+        Transport["Dual Transport<br/>--stdio | --http (Express 5 + Helmet + Rate Limit + Bearer Auth)"]
+        Tools["8 Read-Only MCP Tools<br/>Catalog: cmap_list_datasets, cmap_get_variable_metadata, cmap_list_stations<br/>Query: cmap_query_spatiotemporal, cmap_nearest_stations<br/>Analytics & Health: cmap_aggregate_timeseries, cmap_find_exceedances, cmap_node_health"]
+        Allowlist["SQL Table/Column Allowlist & Zod Input Validation"]
+        Transport --> Tools --> Allowlist
+    end
+    RDS[("AWS RDS SQL Server Express<br/>Opedia Database (tblAirNow)<br/>uw_cmap_reader · Enforced TLS :1433")]
+
+    LLM <-- "MCP JSON-RPC" --> Transport
+    Allowlist -- "TLS :1433 (Read-Only)" --> RDS
+```
+
+---
 
 ## Table 1: Summary of Data Holdings in the AirFire CMAP Data Node
 
@@ -25,13 +44,15 @@ flowchart LR
         RDS --> CW
     end
 
-    subgraph UW_CMAP["University of Washington CMAP"]
+    subgraph UW_CMAP["University of Washington CMAP & AI Clients"]
         API["UW cmap-node-api<br/>(tblDataset_Servers Linked Node)"]
         UI["UW CMAP Web Portal<br/>(cmap-react)"]
+        MCP["cmap-mcp Server<br/>(8 Read-Only MCP Tools: stdio / HTTP)"]
         API <--> UI
     end
 
     API -- "TLS :1433 (uw_cmap_reader)<br/>Strict UW IP Allowlist" --> RDS
+    MCP -- "TLS :1433 (uw_cmap_reader)" --> RDS
 ```
 
 ---
