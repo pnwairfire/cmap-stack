@@ -135,8 +135,8 @@ interface DatasetRow {
   distributor: string | null;
   description: string | null;
   climatology: boolean | number | null;
-  releaseDate: string | null;
-  version: string | null;
+  releaseDate: Date | string | number | null;
+  version: string | number | null;
   jsonStats: string | null;
 }
 
@@ -154,12 +154,12 @@ interface VariableRow {
   spatialResolution: string | null;
   studyDomain: string | null;
   processStage: string | null;
-  temporalCoverageBegin: string | null;
-  temporalCoverageEnd: string | null;
-  latCoverageBegin: string | null;
-  latCoverageEnd: string | null;
-  lonCoverageBegin: string | null;
-  lonCoverageEnd: string | null;
+  temporalCoverageBegin: Date | string | number | null;
+  temporalCoverageEnd: Date | string | number | null;
+  latCoverageBegin: string | number | null;
+  latCoverageEnd: string | number | null;
+  lonCoverageBegin: string | number | null;
+  lonCoverageEnd: string | number | null;
   gridMapping: string | null;
   keywords: string | null;
   comment: string | null;
@@ -210,9 +210,19 @@ function toOptionalBoolean(value: unknown): boolean | null {
   return null;
 }
 
-function toIsoString(value: Date | string | null | undefined): string | null {
+function toIsoString(value: Date | string | number | null | undefined): string | null {
   if (value instanceof Date) {
     return Number.isNaN(value.getTime()) ? null : value.toISOString();
+  }
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? String(value) : null;
+  }
+  return toTrimmedString(value);
+}
+
+function toScalarString(value: string | number | null | undefined): string | null {
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? String(value) : null;
   }
   return toTrimmedString(value);
 }
@@ -379,8 +389,8 @@ export async function listDatasets(
       distributor: toTrimmedString(row.distributor),
       description: toTrimmedString(row.description),
       climatology: toOptionalBoolean(row.climatology),
-      releaseDate: toTrimmedString(row.releaseDate),
-      version: toTrimmedString(row.version),
+      releaseDate: toIsoString(row.releaseDate),
+      version: toScalarString(row.version),
       temporalBounds: parsedStats.temporalBounds,
       spatialBounds: parsedStats.spatialBounds,
       rowCount: parsedStats.rowCount,
@@ -403,11 +413,11 @@ export async function getVariableMetadata(
   db: DbClient,
   input: GetVariableMetadataInput,
 ): Promise<GetVariableMetadataResult> {
-  const validated = await validateDatasetAndVariable(
-    db,
-    input.datasetName,
-    input.variableShortName,
-  );
+  const datasetName = input.datasetName.trim();
+  const variableShortName =
+    input.variableShortName !== undefined ? input.variableShortName.trim() : undefined;
+
+  const validated = await validateDatasetAndVariable(db, datasetName, variableShortName);
 
   const sql = `
     SELECT
@@ -456,7 +466,7 @@ export async function getVariableMetadata(
   `;
 
   const result = await db.query<VariableRow>(sql, {
-    datasetName: input.datasetName,
+    datasetName,
     variableShortName: validated.variableName ?? null,
   });
 
@@ -474,12 +484,12 @@ export async function getVariableMetadata(
     spatialResolution: toTrimmedString(row.spatialResolution),
     studyDomain: toTrimmedString(row.studyDomain),
     processStage: toTrimmedString(row.processStage),
-    temporalCoverageBegin: toTrimmedString(row.temporalCoverageBegin),
-    temporalCoverageEnd: toTrimmedString(row.temporalCoverageEnd),
-    latCoverageBegin: toTrimmedString(row.latCoverageBegin),
-    latCoverageEnd: toTrimmedString(row.latCoverageEnd),
-    lonCoverageBegin: toTrimmedString(row.lonCoverageBegin),
-    lonCoverageEnd: toTrimmedString(row.lonCoverageEnd),
+    temporalCoverageBegin: toIsoString(row.temporalCoverageBegin),
+    temporalCoverageEnd: toIsoString(row.temporalCoverageEnd),
+    latCoverageBegin: toScalarString(row.latCoverageBegin),
+    latCoverageEnd: toScalarString(row.latCoverageEnd),
+    lonCoverageBegin: toScalarString(row.lonCoverageBegin),
+    lonCoverageEnd: toScalarString(row.lonCoverageEnd),
     gridMapping: toTrimmedString(row.gridMapping),
     keywords: toTrimmedString(row.keywords),
     comment: toTrimmedString(row.comment),
@@ -488,7 +498,7 @@ export async function getVariableMetadata(
   }));
 
   return {
-    datasetName: input.datasetName,
+    datasetName,
     tableName: validated.tableName,
     variables,
   };
@@ -557,7 +567,9 @@ export async function listStations(
   };
 
   const whereClause = `
-    WHERE (@latMin IS NULL OR [lat] >= @latMin)
+    WHERE [lat] IS NOT NULL
+      AND [lon] IS NOT NULL
+      AND (@latMin IS NULL OR [lat] >= @latMin)
       AND (@latMax IS NULL OR [lat] <= @latMax)
       AND (@lonMin IS NULL OR [lon] >= @lonMin)
       AND (@lonMax IS NULL OR [lon] <= @lonMax)
@@ -616,14 +628,24 @@ export async function listStations(
   ]);
 
   const total = Number(countRes.recordset[0]?.total ?? 0);
-  const stations: StationSummary[] = dataRes.recordset.map((row) => ({
-    lat: Number(row.lat),
-    lon: Number(row.lon),
-    deviceDeploymentId: toTrimmedString(row.deviceDeploymentId),
-    observationCount: Number(row.observationCount),
-    minTime: toIsoString(row.minTime),
-    maxTime: toIsoString(row.maxTime),
-  }));
+  const stations: StationSummary[] = dataRes.recordset
+    .filter(
+      (row) =>
+        row.lat !== null &&
+        row.lat !== undefined &&
+        row.lon !== null &&
+        row.lon !== undefined &&
+        Number.isFinite(Number(row.lat)) &&
+        Number.isFinite(Number(row.lon)),
+    )
+    .map((row) => ({
+      lat: Number(row.lat),
+      lon: Number(row.lon),
+      deviceDeploymentId: toTrimmedString(row.deviceDeploymentId),
+      observationCount: Number(row.observationCount),
+      minTime: toIsoString(row.minTime),
+      maxTime: toIsoString(row.maxTime),
+    }));
 
   return {
     datasetName,

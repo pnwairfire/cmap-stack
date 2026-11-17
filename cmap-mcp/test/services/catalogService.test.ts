@@ -374,3 +374,116 @@ test("listStations throws actionable error if table lacks standard time/lat/lon 
     /does not expose standard CMAP \[time\], \[lat\], and \[lon\]/i,
   );
 });
+
+test("listDatasets and getVariableMetadata preserve Date and numeric metadata column values", async () => {
+  const { db: dsDb } = createMockDb((sql) => {
+    if (/SELECT\s+COUNT\(\*\)/i.test(sql)) {
+      return [{ total: 1 }];
+    }
+    return [
+      {
+        datasetId: 3,
+        datasetName: "tblTyped",
+        longName: "Typed Dataset",
+        dataSource: "EPA",
+        distributor: "EPA",
+        description: "Desc",
+        climatology: 0,
+        releaseDate: new Date("2026-03-15T00:00:00.000Z"),
+        version: 2.1,
+        jsonStats: null,
+      },
+    ];
+  });
+
+  const dsRes = await listDatasets(dsDb);
+  assert.equal(dsRes.datasets[0]?.releaseDate, "2026-03-15T00:00:00.000Z");
+  assert.equal(dsRes.datasets[0]?.version, "2.1");
+
+  const { db: varDb, calls: varCalls } = createMockDb((sql) => {
+    if (/SELECT TOP 1/i.test(sql)) {
+      return [{ Dataset_Name: "tblTyped", Table_Name: "tblTyped", Short_Name: "pm25" }];
+    }
+    return [
+      {
+        variableId: 4,
+        datasetName: "tblTyped",
+        datasetLongName: "Typed Dataset",
+        tableName: "tblTyped",
+        shortName: "pm25",
+        longName: "PM2.5",
+        unit: "UG/M3",
+        sensor: "In-Situ",
+        make: "Observation",
+        temporalResolution: "Hourly",
+        spatialResolution: "Irregular",
+        studyDomain: "Atmosphere",
+        processStage: null,
+        temporalCoverageBegin: new Date("2022-01-01T00:00:00.000Z"),
+        temporalCoverageEnd: new Date("2026-01-02T00:00:00.000Z"),
+        latCoverageBegin: 17.26,
+        latCoverageEnd: 70.13,
+        lonCoverageBegin: -161.79,
+        lonCoverageEnd: -60.17,
+        gridMapping: null,
+        keywords: null,
+        comment: null,
+        visualize: 1,
+        hasDepth: 0,
+      },
+    ];
+  });
+
+  const varRes = await getVariableMetadata(varDb, {
+    datasetName: "  tblTyped  ",
+    variableShortName: "  pm25  ",
+  });
+  assert.equal(varCalls[1]?.params?.datasetName, "tblTyped");
+  assert.equal(varCalls[1]?.params?.variableShortName, "pm25");
+  assert.equal(varRes.datasetName, "tblTyped");
+  assert.equal(varRes.variables[0]?.temporalCoverageBegin, "2022-01-01T00:00:00.000Z");
+  assert.equal(varRes.variables[0]?.temporalCoverageEnd, "2026-01-02T00:00:00.000Z");
+  assert.equal(varRes.variables[0]?.latCoverageBegin, "17.26");
+  assert.equal(varRes.variables[0]?.latCoverageEnd, "70.13");
+  assert.equal(varRes.variables[0]?.lonCoverageBegin, "-161.79");
+  assert.equal(varRes.variables[0]?.lonCoverageEnd, "-60.17");
+});
+
+test("listStations enforces non-null lat/lon in SQL and excludes null coordinates without coercing to (0, 0)", async () => {
+  const { db, calls } = createMockDb((sql) => {
+    if (/SELECT TOP 1/i.test(sql)) {
+      return [{ Dataset_Name: "tblAirNow", Table_Name: "tblAirNow", Short_Name: "pm25" }];
+    }
+    if (/INFORMATION_SCHEMA\]?\.\[?COLUMNS/i.test(sql)) {
+      return [{ COLUMN_NAME: "time" }, { COLUMN_NAME: "lat" }, { COLUMN_NAME: "lon" }];
+    }
+    if (/SELECT\s+COUNT\(\*\)/i.test(sql)) {
+      return [{ total: 1 }];
+    }
+    return [
+      {
+        lat: null,
+        lon: null,
+        deviceDeploymentId: null,
+        observationCount: 5,
+        minTime: null,
+        maxTime: null,
+      },
+      {
+        lat: 47.6,
+        lon: -122.3,
+        deviceDeploymentId: null,
+        observationCount: 10,
+        minTime: "2025-01-01T00:00:00Z",
+        maxTime: "2025-01-02T00:00:00Z",
+      },
+    ];
+  });
+
+  const result = await listStations(db);
+  assert.match(calls[2]?.sql ?? "", /\[lat\] IS NOT NULL\s+AND \[lon\] IS NOT NULL/i);
+  assert.match(calls[3]?.sql ?? "", /\[lat\] IS NOT NULL\s+AND \[lon\] IS NOT NULL/i);
+  assert.equal(result.stations.length, 1);
+  assert.equal(result.stations[0]?.lat, 47.6);
+  assert.equal(result.stations[0]?.lon, -122.3);
+});
