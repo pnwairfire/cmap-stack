@@ -63,7 +63,7 @@ jobs:
           TF_VAR_aws_db_password: ${{ secrets.PROD_DB_PASSWORD }}
           TF_VAR_uw_allowed_cidrs: ${{ vars.UW_ALLOWED_CIDRS || '[]' }}
           TF_VAR_alert_email: ${{ vars.ALERT_EMAIL || '' }}
-          TF_VAR_cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          TF_VAR_cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN || 'ci-plan-placeholder-token' }}
           TF_VAR_cloudflare_zone_id: ${{ vars.CLOUDFLARE_ZONE_ID || '8f49047801d72d4d5b369023c217cb7b' }}
           TF_VAR_mcp_zone_name: ${{ vars.MCP_ZONE_NAME || 'mcp.airfire.org' }}
           TF_VAR_mcp_subdomain: ${{ vars.MCP_SUBDOMAIN || 'cmap' }}
