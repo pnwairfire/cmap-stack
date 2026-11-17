@@ -158,18 +158,30 @@ resource "aws_vpc_endpoint" "secretsmanager" {
   security_group_ids  = [aws_security_group.ecs.id]
 }
 
-# Public Load Balancer Security Group (only created when ALB/web stack is enabled)
+# Public Load Balancer Security Group (only created when ALB/web stack or MCP server is enabled)
 resource "aws_security_group" "alb" {
-  count       = var.enable_alb ? 1 : 0
+  count       = var.enable_alb || var.enable_mcp_server ? 1 : 0
   name        = var.environment == "prod" ? "cmap-alb-sg" : "cmap-dev-alb-sg"
   description = var.environment == "prod" ? "Controls access to the ALB" : "Allows public web access to the ALB"
   vpc_id      = aws_vpc.cmap.id
 
   ingress {
+    description = "HTTP (redirect to HTTPS)"
     protocol    = "tcp"
     from_port   = 80
     to_port     = 80
-    cidr_blocks = ["0.0.0.0/0"]
+    cidr_blocks = var.enable_mcp_server && !var.enable_alb ? var.mcp_allowed_cidrs : ["0.0.0.0/0"]
+  }
+
+  dynamic "ingress" {
+    for_each = var.enable_mcp_server ? [1] : []
+    content {
+      description = "HTTPS for MCP ALB"
+      protocol    = "tcp"
+      from_port   = 443
+      to_port     = 443
+      cidr_blocks = var.mcp_allowed_cidrs
+    }
   }
 
   egress {
@@ -208,6 +220,18 @@ resource "aws_security_group" "ecs" {
       protocol        = "tcp"
       from_port       = 8080
       to_port         = 8080
+      security_groups = [aws_security_group.alb[0].id]
+    }
+  }
+
+  # Inbound MCP Streamable HTTP from ALB when enabled
+  dynamic "ingress" {
+    for_each = var.enable_mcp_server ? [1] : []
+    content {
+      description     = "MCP Streamable HTTP from ALB"
+      protocol        = "tcp"
+      from_port       = 3001
+      to_port         = 3001
       security_groups = [aws_security_group.alb[0].id]
     }
   }

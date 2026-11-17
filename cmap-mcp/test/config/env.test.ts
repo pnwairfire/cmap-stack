@@ -121,3 +121,15 @@ test("loadConfig rejects invalid port, boolean, or transport values", () => {
     /MCP_TRANSPORT/,
   );
 });
+
+test("loadConfig parses MCP_TRUST_PROXY defaults and integer/boolean values", () => {
+  const base = {
+    MSSQL_HOST: "localhost",
+    MSSQL_USER: "uw_cmap_reader",
+    MSSQL_PASSWORD: "secret",
+  };
+  assert.equal(loadConfig(base).trustProxy, false);
+  assert.equal(loadConfig({ ...base, MCP_TRUST_PROXY: "1" }).trustProxy, 1);
+  assert.equal(loadConfig({ ...base, MCP_TRUST_PROXY: "true" }).trustProxy, true);
+  assert.throws(() => loadConfig({ ...base, MCP_TRUST_PROXY: "invalid" }), /MCP_TRUST_PROXY/);
+});

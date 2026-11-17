@@ -14,6 +14,7 @@ export interface AppConfig {
   transport: McpTransport;
   httpPort: number;
   mcpApiKey?: string;
+  trustProxy?: boolean | number;
 }
 
 function emptyToUndefined(value: unknown): unknown {
@@ -117,6 +118,45 @@ const envSchema = z.object({
   ),
   PORT: portSchema(3001, "PORT"),
   MCP_API_KEY: optionalString(),
+  MCP_TRUST_PROXY: z.preprocess(
+    emptyToUndefined,
+    z
+      .union([z.boolean(), z.number(), z.string()])
+      .optional()
+      .transform((val, ctx) => {
+        if (val === undefined) {
+          return false;
+        }
+        if (typeof val === "boolean") {
+          return val;
+        }
+        if (typeof val === "number") {
+          if (Number.isInteger(val) && val >= 0) {
+            return val === 0 ? false : val;
+          }
+          ctx.addIssue({
+            code: "custom",
+            message: "MCP_TRUST_PROXY must be a boolean or non-negative integer",
+          });
+          return z.NEVER;
+        }
+        const normalized = val.toLowerCase();
+        if (normalized === "true") {
+          return true;
+        }
+        if (normalized === "false" || normalized === "0") {
+          return false;
+        }
+        if (/^\d+$/.test(normalized)) {
+          return Number(normalized);
+        }
+        ctx.addIssue({
+          code: "custom",
+          message: 'MCP_TRUST_PROXY must be "true", "false", or a non-negative integer (e.g., "1")',
+        });
+        return z.NEVER;
+      }),
+  ),
 });
 
 /**
@@ -150,5 +190,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     transport: parsed.MCP_TRANSPORT,
     httpPort: parsed.PORT,
     ...(parsed.MCP_API_KEY !== undefined ? { mcpApiKey: parsed.MCP_API_KEY } : {}),
+    trustProxy: parsed.MCP_TRUST_PROXY,
   };
 }

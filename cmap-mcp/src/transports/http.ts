@@ -150,6 +150,7 @@ async function writeWebResponse(res: ExpressResponse, webResponse: Response): Pr
 export function createHttpApp(config: AppConfig, db: DbClient): express.Express {
   const app = express();
   app.disable("x-powered-by");
+  app.set("trust proxy", config.trustProxy ?? false);
 
   app.use(helmet());
   app.use(

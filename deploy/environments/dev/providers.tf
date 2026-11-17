@@ -6,3 +6,5 @@ provider "aws" {
   skip_requesting_account_id  = var.skip_aws_checks
   skip_metadata_api_check     = var.skip_aws_checks
 }
+
+provider "cloudflare" {}

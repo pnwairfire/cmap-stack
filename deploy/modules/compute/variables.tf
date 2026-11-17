@@ -28,15 +28,63 @@ variable "aws_region" {
   description = "AWS region for the resources"
 }
 
+variable "cloudflare_zone_id" {
+  type        = string
+  description = "Cloudflare Zone ID for airfire.org to automate NS delegation of mcp_zone_name (optional)"
+  default     = ""
+}
+
 variable "ecs_sg_id" {
   type        = string
   description = "Security group ID for the ECS tasks"
+}
+
+variable "enable_mcp_server" {
+  type        = bool
+  description = "Whether to deploy the cmap-mcp ECR repo, Secrets Manager secret, HTTPS ALB, and ECS Fargate Spot service"
+  default     = false
 }
 
 variable "enable_web_stack" {
   type        = bool
   description = "Whether to deploy the ALB, API, and frontend ECS services (true in dev, false in DB-only prod)"
   default     = true
+}
+
+variable "mcp_cpu" {
+  type        = number
+  description = "Fargate CPU units for the cmap-mcp task"
+  default     = 256
+}
+
+variable "mcp_desired_count" {
+  type        = number
+  description = "Desired number of running cmap-mcp ECS tasks"
+  default     = 1
+}
+
+variable "mcp_image_tag" {
+  type        = string
+  description = "Container image tag for the cmap-mcp ECR repository"
+  default     = "latest"
+}
+
+variable "mcp_memory" {
+  type        = number
+  description = "Fargate memory (MiB) for the cmap-mcp task"
+  default     = 512
+}
+
+variable "mcp_subdomain" {
+  type        = string
+  description = "Subdomain under mcp_zone_name for this MCP server (e.g. 'cmap' -> cmap.mcp.airfire.org)"
+  default     = "cmap"
+}
+
+variable "mcp_zone_name" {
+  type        = string
+  description = "Secondary-apex Route 53 hosted zone for AirFire MCP servers (e.g. 'mcp.airfire.org')"
+  default     = "mcp.airfire.org"
 }
 
 variable "environment" {
@@ -48,6 +96,12 @@ variable "ingest_image_tag" {
   type        = string
   description = "Container image tag for the cmap-ingest ECR repository"
   default     = "latest"
+}
+
+variable "ingest_extra_s3_bucket_arns" {
+  type        = list(string)
+  description = "Additional S3 bucket ARNs (e.g., AirFire or AWS Open Data buckets) readable by ecs_task_role"
+  default     = ["arn:aws:s3:::noaa-goes16", "arn:aws:s3:::noaa-goes18", "arn:aws:s3:::noaa-hrrr-bdp-pds"]
 }
 
 variable "jwt_secret" {
