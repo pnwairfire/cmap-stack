@@ -4,12 +4,6 @@ variable "aws_region" {
   default     = "us-west-2"
 }
 
-variable "aws_vpc_cidr" {
-  type        = string
-  description = "VPC CIDR block for the dev environment"
-  default     = "10.0.0.0/16"
-}
-
 variable "cloudflare_api_token" {
   type        = string
   description = "Cloudflare API Token for DNS delegation (falls back to CLOUDFLARE_API_TOKEN env var)"
