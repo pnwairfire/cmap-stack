@@ -13,8 +13,8 @@ This document details the AWS infrastructure provisioned for the **Development (
 | :--- | :--- | :--- | :--- |
 | **Deployment Scope** | Full stack (DB + API + Frontend + Ingest) | **DB-only** (RDS + Ingest task runner) | `enable_web_stack = false`, `enable_alb = false` in `prod`. |
 | **AWS Region** | `us-west-2` | `us-west-2` | `var.aws_region` |
-| **VPC CIDR** | `10.0.0.0/16` | `10.0.0.0/16` | `var.aws_vpc_cidr` |
-| **Subnets** | 2 public subnets (`cmap-dev-pub-1`, `cmap-dev-pub-2`) | 2 public (`cmap-public-subnet-1`, `2`) + 2 private (`cmap-private-subnet-1`, `2`) | `create_private_subnets` (`false` in `dev`, `true` in `prod`). |
+| **VPC** | Shared `cmap-vpc` (`10.0.0.0/16`, owned by `prod`) | `cmap-vpc` (`10.0.0.0/16`) | `dev` reads `prod` remote state (`terraform_remote_state.prod`). |
+| **Subnets** | Shares `prod` public subnets (`cmap-public-subnet-1`, `2`) | 2 public (`cmap-public-subnet-1`, `2`) + 2 private (`cmap-private-subnet-1`, `2`) | `create_private_subnets = true` in `prod`; `dev` uses `prod` `public_subnets`. |
 | **NAT Gateways** | None | None | Omitted to avoid hourly NAT Gateway charges. |
 | **VPC Endpoints** | None | None (optional in module) | `create_vpc_endpoints = false` in both `dev` and `prod`. |
 | **Application Load Balancer** | Public ALB (`cmap-dev-alb`) | None | `enable_web_stack` / `enable_alb` (`false` in `prod`). |
@@ -33,11 +33,7 @@ This document details the AWS infrastructure provisioned for the **Development (
 
 ### Development (`dev`)
 
-- **VPC**: `cmap-dev-vpc` (`10.0.0.0/16`, DNS hostnames and DNS support enabled).
-- **Subnets**: Two public subnets across `us-west-2a` and `us-west-2b`:
-  - `cmap-dev-pub-1` (`10.0.1.0/24`)
-  - `cmap-dev-pub-2` (`10.0.2.0/24`)
-- **Routing**: Internet Gateway (`cmap-dev-igw`) and public route table (`cmap-dev-pub-rt`) routing `0.0.0.0/0` to the IGW.
+- **VPC & Subnets**: Shares `prod`'s `cmap-vpc` (`10.0.0.0/16`) and its two public subnets (`cmap-public-subnet-1` / `10.0.1.0/24` and `cmap-public-subnet-2` / `10.0.2.0/24`) via `data.terraform_remote_state.prod` and `data.aws_subnet.prod_public` in `deploy/environments/dev/main.tf` (no separate `dev` VPC is provisioned).
 - **Security Groups**:
   - `cmap-dev-alb-sg`: Inbound TCP `80` from `0.0.0.0/0`; all outbound allowed.
   - `cmap-dev-ecs-sg`: Inbound TCP `80` and `8080` from `cmap-dev-alb-sg`, plus all self-referencing task-to-task traffic (including MSSQL port `1433`).
