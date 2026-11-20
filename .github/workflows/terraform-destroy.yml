@@ -1,6 +1,9 @@
 name: Terraform Destroy
 
 on:
+  schedule:
+    # Auto-destroy dev nightly at 07:00 UTC (23:00 PST / 00:00 PDT) if left running
+    - cron: "0 7 * * *"
   workflow_dispatch:
     inputs:
       environment:
@@ -20,6 +23,8 @@ jobs:
   destroy:
     name: Terraform Destroy
     runs-on: ubuntu-latest
+    env:
+      TARGET_ENV: ${{ github.event_name == 'schedule' && 'dev' || inputs.environment }}
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -37,14 +42,20 @@ jobs:
           terraform_version: 1.15.0
 
       - name: Terraform Init
-        working-directory: deploy/environments/${{ inputs.environment }}
+        working-directory: deploy/environments/${{ env.TARGET_ENV }}
         run: terraform init
 
       - name: Terraform Destroy
-        working-directory: deploy/environments/${{ inputs.environment }}
+        working-directory: deploy/environments/${{ env.TARGET_ENV }}
         env:
-          TF_VAR_mssql_sa_password: ${{ secrets.DEV_MSSQL_SA_PASSWORD }}
-          TF_VAR_jwt_secret: ${{ secrets.JWT_SECRET }}
+          TF_VAR_mssql_sa_password: ${{ secrets.DEV_MSSQL_SA_PASSWORD || 'placeholder' }}
+          TF_VAR_jwt_secret: ${{ secrets.JWT_SECRET || 'placeholder' }}
           TF_VAR_aws_db_password: ${{ secrets.PROD_DB_PASSWORD }}
+          TF_VAR_cloudflare_api_token: ${{ env.TARGET_ENV == 'dev' && (secrets.CLOUDFLARE_API_TOKEN || '0000000000000000000000000000000000000000') || secrets.CLOUDFLARE_API_TOKEN }}
           TF_VAR_skip_aws_checks: false
-        run: terraform destroy -auto-approve
+        run: |
+          if [ -z "$(terraform state list)" ]; then
+            echo "No resources in ${TARGET_ENV} state; skipping destroy."
+            exit 0
+          fi
+          terraform destroy -auto-approve

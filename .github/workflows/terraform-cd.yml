@@ -2,13 +2,20 @@ name: Terraform CD
 
 on:
   push:
-    branches:
-      - main
     tags:
       - "v*"
     paths:
       - "deploy/**"
   workflow_dispatch:
+    inputs:
+      environment:
+        description: "Environment to deploy"
+        required: true
+        default: "dev"
+        type: choice
+        options:
+          - dev
+          - prod
 
 permissions:
   id-token: write
@@ -26,7 +33,7 @@ jobs:
           if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
             echo "environments=[\"prod\"]" >> "$GITHUB_OUTPUT"
           else
-            echo "environments=[\"dev\"]" >> "$GITHUB_OUTPUT"
+            echo "environments=[\"${{ inputs.environment || 'dev' }}\"]" >> "$GITHUB_OUTPUT"
           fi
 
   apply:
