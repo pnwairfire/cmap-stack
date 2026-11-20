@@ -8,6 +8,11 @@ output "ingest_task_definition_arn" {
   value       = module.compute.ingest_task_definition_arn
 }
 
+output "vpc_id" {
+  description = "The ID of the shared CMAP VPC (cmap-vpc)"
+  value       = module.networking.vpc_id
+}
+
 output "private_subnets" {
   description = "IDs of the private subnets"
   value       = module.networking.private_subnets
