@@ -35,7 +35,7 @@ permissions:
 jobs:
   lint-and-typecheck:
     name: Python Lint & Typecheck (uv)
-    runs-on: ubuntu-latest
+    runs-on: codebuild-pnwairfire-uw-gh-runner-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -54,7 +54,7 @@ jobs:
   build-push:
     name: Build & Push Ingest Image
     needs: lint-and-typecheck
-    runs-on: ubuntu-latest
+    runs-on: codebuild-pnwairfire-uw-gh-runner-${{ github.run_id }}-${{ github.run_attempt }}
     outputs:
       image_tag: ${{ github.sha }}
     steps:
@@ -85,7 +85,7 @@ jobs:
     name: Run DB Task (${{ inputs.action }})
     needs: build-push
     if: github.event_name == 'workflow_dispatch' && inputs.action != 'build-only'
-    runs-on: ubuntu-latest
+    runs-on: codebuild-pnwairfire-uw-gh-runner-${{ github.run_id }}-${{ github.run_attempt }}
     environment: ${{ inputs.environment }}
     steps:
       - name: Configure AWS Credentials (OIDC)

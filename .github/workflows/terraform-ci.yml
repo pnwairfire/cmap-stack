@@ -14,7 +14,7 @@ permissions:
 jobs:
   plan:
     name: Terraform Plan
-    runs-on: ubuntu-latest
+    runs-on: codebuild-pnwairfire-uw-gh-runner-${{ github.run_id }}-${{ github.run_attempt }}
     strategy:
       matrix:
         environment: [dev, prod]

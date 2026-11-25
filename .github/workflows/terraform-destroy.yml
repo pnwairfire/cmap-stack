@@ -22,7 +22,7 @@ permissions:
 jobs:
   destroy:
     name: Terraform Destroy
-    runs-on: ubuntu-latest
+    runs-on: codebuild-pnwairfire-uw-gh-runner-${{ github.run_id }}-${{ github.run_attempt }}
     env:
       TARGET_ENV: ${{ github.event_name == 'schedule' && 'dev' || inputs.environment }}
     steps:

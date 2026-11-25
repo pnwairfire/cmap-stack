@@ -24,7 +24,7 @@ permissions:
 jobs:
   setup:
     name: Determine Environment
-    runs-on: ubuntu-latest
+    runs-on: codebuild-pnwairfire-uw-gh-runner-${{ github.run_id }}-${{ github.run_attempt }}
     outputs:
       environments: ${{ steps.select.outputs.environments }}
     steps:
@@ -39,7 +39,7 @@ jobs:
   apply:
     name: Terraform Apply
     needs: setup
-    runs-on: ubuntu-latest
+    runs-on: codebuild-pnwairfire-uw-gh-runner-${{ github.run_id }}-${{ github.run_attempt }}
     strategy:
       matrix:
         environment: ${{ fromJSON(needs.setup.outputs.environments) }}
