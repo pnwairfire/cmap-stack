@@ -16,7 +16,7 @@ resource "aws_ecs_cluster" "cmap" {
 
   setting {
     name  = "containerInsights"
-    value = "enabled"
+    value = "disabled"
   }
 
   tags = {
