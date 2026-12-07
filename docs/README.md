@@ -37,7 +37,7 @@ Welcome to the `cmap-stack` documentation hub. Documentation is organized using 
 1. [Ingesting a Custom Dataset Tutorial](tutorials/ingest-custom-dataset.md) — Prepare and ingest your own scientific dataset into CMAP (including AI-assisted workflows).
 2. [Data Model and AirNow Explanation](explanation/data-model-and-airnow.md) — Learn how CMAP organizes observations, dataset metadata, and variables.
 3. [CRESST Section 2.3 Materials](explanation/cresst-section-2-3-materials.md) — Reference materials and AirNow coverage figures.
-4. [CRESST Deliverables Compliance and Verification Report](reports/cresst-deliverables-report.md) — ISO/IEC/IEEE 29148:2018 deliverables compliance report covering Database, Documentation, Infrastructure, Polygon Implementations, and `cmap-mcp`.
+4. [CRESST Deliverables Compliance and Verification Report](reports/cresst-deliverables-report.md) — ISO/IEC/IEEE 29148:2018 deliverables compliance report covering Database, Documentation, Infrastructure, Polygon Implementations, and `cmap-mcp` (plus the [Quick Summary](reports/cresst-deliverables-summary.md)).
 
 ---
 
@@ -70,4 +70,5 @@ Welcome to the `cmap-stack` documentation hub. Documentation is organized using 
 
 ### Compliance and Verification Reports (`reports/`)
 
+- [CRESST Deliverables Quick Summary](reports/cresst-deliverables-summary.md) — Concise, plain-English companion summary of accomplishments, test highlights, and defects fixed for Andy Chiodi and Sim Larkin.
 - [CRESST Deliverables Compliance and Verification Report](reports/cresst-deliverables-report.md) — ISO/IEC/IEEE 29148:2018 requirements baseline, RVTM, automated E2E results, and browser user simulation evidence.
