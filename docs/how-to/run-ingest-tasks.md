@@ -1,6 +1,6 @@
-# How to Run Database Initialization and AirNow Ingest Tasks
+# How to Run Database Initialization and Ingest Tasks
 
-This guide explains how to run `DBIngest` tasks—schema initialization (`init_db.py`) and AirNow PM2.5 ingestion (`ingest_airnow.py`)—both locally with `uv` and remotely on AWS ECS Fargate Spot via GitHub Actions.
+This guide explains how to run `DBIngest` tasks—schema initialization (`init_db.py`), AirNow PM2.5 ingestion (`ingest_airnow.py`), NOAA HMS active fire detections (`ingest_hms_fire.py`), NIFC WFIGS fire perimeters (`ingest_fire_perimeters.py`), and NOAA HMS smoke plumes (`ingest_hms_smoke.py`)—both locally with `uv` and remotely on AWS ECS Fargate Spot via GitHub Actions.
 
 ---
 
@@ -58,6 +58,8 @@ Supported CLI flags:
 | `--table-name` | `tblAirNow` | Target SQL Server observation table name. |
 | `--truncate` | `false` | Truncate the target table before loading. |
 | `--max-db-mb` | `8500.0` | Safety guard stopping before SQL Server Express's 10,240 MB cap. |
+| `--s3-bucket` | `$INGEST_S3_BUCKET` (`""`) | S3 staging bucket to stream AirNow files from (set automatically in `prod` ECS tasks). |
+| `--s3-prefix` | `$INGEST_S3_PREFIX` (`"airnow"`) | S3 key prefix for staged AirNow files. |
 
 Run for the 2025 dataset locally:
 
@@ -73,15 +75,32 @@ uv run python ingest_airnow.py --years 2025
 
 Omit `--years` to ingest all available years discovered in `data/` and `DB/data/`.
 
-### 4. Run Local Lint and Type Checks
+### 3b. Ingest Fire Perimeters & NOAA HMS Smoke Plumes (`ingest_fire_perimeters.py`, `ingest_hms_smoke.py`)
+
+Both polygon overlay loaders pull directly from public federal archives with zero private infrastructure credentials and register their tables (`dbo.tblFire_Perimeters` and `dbo.tblHMS_Smoke_Plumes`) in the CMAP catalog with `Visualize = 0` for UW compatibility:
+
+```bash
+cd DBIngest
+
+# Ingest NIFC WFIGS interagency fire perimeters for 2024-2025 (or pass --file path/to/perimeters.geojson.gz)
+DB_SERVER=localhost DB_PORT=1433 DB_USER=sa DB_PASSWORD="<MSSQL_SA_PASSWORD>" DB_TLS_VERIFY=false \
+uv run python ingest_fire_perimeters.py --years 2024 2025
+
+# Ingest NOAA NESDIS HMS smoke plume polygons for a specific date range or year list
+DB_SERVER=localhost DB_PORT=1433 DB_USER=sa DB_PASSWORD="<MSSQL_SA_PASSWORD>" DB_TLS_VERIFY=false \
+uv run python ingest_hms_smoke.py --start-date 2024-07-20 --end-date 2024-08-01
+```
+
+### 4. Run Local Lint, Type, and Unit Tests
 
 Match the CI checks defined in `.github/workflows/ingest-build-and-run.yml`:
 
 ```bash
 cd DBIngest
-uv run ruff check init_db.py ingest_airnow.py
-uv run ruff format --check init_db.py ingest_airnow.py
-uv run ty check init_db.py ingest_airnow.py
+uv run ruff check init_db.py ingest_airnow.py polygon_utils.py ingest_fire_perimeters.py ingest_hms_smoke.py tests/test_polygons.py
+uv run ruff format --check init_db.py ingest_airnow.py polygon_utils.py ingest_fire_perimeters.py ingest_hms_smoke.py tests/test_polygons.py
+uv run ty check init_db.py ingest_airnow.py polygon_utils.py ingest_fire_perimeters.py ingest_hms_smoke.py tests/test_polygons.py
+uv run pytest tests/test_polygons.py
 ```
 
 ---
@@ -94,8 +113,8 @@ Remote builds and one-off ECS tasks are managed by [`.github/workflows/ingest-bu
 
 Pushing to `main` with changes under `DBIngest/**` or `DB/**` automatically runs:
 
-1. `lint-and-typecheck`: Runs `ruff check`, `ruff format --check`, and `ty check` on `init_db.py` and `ingest_airnow.py`.
-2. `build-push`: Builds `DBIngest/Dockerfile` (which bundles `DBIngest/`, `DB/mssql/db_init.sql`, `DB/mssql/build/`, `DB/data/`, and `data/` plus the AWS RDS CA bundle and Microsoft ODBC Driver 18) and pushes it to ECR tagged with `${{ github.sha }}`.
+1. `lint-and-typecheck`: Runs `ruff check`, `ruff format --check`, `ty check`, and `pytest tests/test_polygons.py` across `init_db.py`, `ingest_airnow.py`, `polygon_utils.py`, `ingest_fire_perimeters.py`, `ingest_hms_smoke.py`, and `tests/test_polygons.py`.
+2. `build-push`: Builds `DBIngest/Dockerfile` (which bundles `DBIngest/`, `DB/mssql/db_init.sql`, and `DB/mssql/build/` plus the AWS RDS CA bundle and Microsoft ODBC Driver 18; datasets are streamed from S3 or public federal archives at runtime) and pushes it to ECR tagged with `${{ github.sha }}`.
 
 ### Manual Task Execution (`workflow_dispatch`)
 
@@ -109,6 +128,8 @@ To run a database task in `prod` or `dev`:
    - `init-db`: Launches an ECS task running `uv run --no-dev python init_db.py`, injecting `UW_READER_PASSWORD` from GitHub Secrets.
    - `ingest-airnow-2025`: Launches an ECS task running `uv run --no-dev python ingest_airnow.py --years 2025`.
    - `ingest-airnow-all`: Launches an ECS task running `uv run --no-dev python ingest_airnow.py`.
+   - `ingest-fire-perimeters`: Launches an ECS task running `uv run --no-dev python ingest_fire_perimeters.py` (NIFC WFIGS).
+   - `ingest-hms-smoke`: Launches an ECS task running `uv run --no-dev python ingest_hms_smoke.py` (NOAA HMS).
 
 ### ECS Runtime Configuration Used by the Workflow
 

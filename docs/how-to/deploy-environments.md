@@ -61,8 +61,7 @@ The workflow runs a matrix across `dev` and `prod` and executes:
 1. `terraform init`
 2. `terraform fmt -check -recursive ../../modules` and `terraform fmt -check`
 3. Module unit tests (`terraform -chdir=deploy/modules/networking test` and `terraform -chdir=deploy/modules/compute test`)
-4. `terraform plan -no-color -out=tfplan` (with `TF_VAR_skip_aws_checks=false`)
-5. Posts the `dev` plan output as a comment on the pull request.
+4. `terraform plan -no-color` (with `TF_VAR_skip_aws_checks=false`)
 
 ### Run CI Checks Locally Before Opening a PR
 
@@ -98,13 +97,12 @@ Automated deployments are handled by [`.github/workflows/terraform-cd.yml`](../.
 
 | Trigger | Target Environment | GitHub Environment |
 | :--- | :--- | :--- |
-| Push to `main` (paths: `deploy/**`) | `dev` | `dev` |
 | Push of git tag `v*` (paths: `deploy/**`) | `prod` | `prod` |
-| Manual `workflow_dispatch` on `main` | `dev` | `dev` |
+| Manual `workflow_dispatch` | Selected `environment` (`dev` or `prod`, default `dev`) | `dev` or `prod` |
 
 ### Deploy to `dev`
 
-Merge your pull request into `main` (modifying `deploy/**`), or trigger **Terraform CD** manually from the GitHub Actions tab.
+Trigger **Terraform CD** manually from the GitHub Actions tab (`workflow_dispatch`) and select `environment: dev`.
 
 ### Deploy to `prod`
 
@@ -158,6 +156,9 @@ To tear down an AWS environment via GitHub Actions, use [`.github/workflows/terr
 3. Select `environment`: `dev` or `prod`.
 4. Confirm execution.
 
-The workflow authenticates via OIDC, runs `terraform init` in `deploy/environments/<environment>`, and executes `terraform destroy -auto-approve`.
+The workflow authenticates via OIDC, runs `terraform init` in `deploy/environments/<environment>`, checks `terraform state list` (skipping cleanly if no resources exist), and executes `terraform destroy -auto-approve`.
+
+> [!NOTE]
+> `terraform-destroy.yml` also runs automatically on a nightly cron schedule (`0 7 * * *`, `07:00 UTC` / `23:00 PST`) targeting `dev`, so ephemeral `dev` stacks left running overnight are torn down automatically.
 
 To destroy from the CLI instead, run `terraform destroy` from `deploy/environments/dev` or `deploy/environments/prod` with the same `TF_VAR_*` environment variables used during `apply`.

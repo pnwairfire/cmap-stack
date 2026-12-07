@@ -6,22 +6,23 @@ The Simons Collaborative Marine Atlas Project (CMAP) is an open-source data cata
 
 ## Architecture Overview
 
-`cmap-stack` links four sibling repositories (cloned as gitignored subdirectories at the repository root) into a unified local and cloud platform:
+`cmap-stack` links four sibling repositories (cloned as gitignored subdirectories at the repository root) and hosts the read-only `cmap-mcp/` server directly into a unified local and cloud platform:
 
-| Component | Repository | Technology | Role |
+| Component | Repository / Path | Technology | Role |
 | :--- | :--- | :--- | :--- |
 | **Stack Orchestrator** | `pnwairfire/cmap-stack` (this repo) | Docker Compose, Terraform, GitHub Actions | Local container orchestration, AWS IaC (`deploy/`), CI/CD workflows, and documentation (`docs/`). |
-| **Database** | [pnwairfire/DB](https://github.com/pnwairfire/DB) (`DB/`) | Microsoft SQL Server (MSSQL) | Observation tables (`time`, `lat`, `lon`, `depth`), metadata catalogs (`tblDatasets`, `tblVariables`), analytics (`tblDataset_Stats`, `tblKeywords`), and test CSVs (`DB/data/`). |
-| **Ingestion Pipelines** | [simonscmap/DBIngest](https://github.com/simonscmap/DBIngest) (`DBIngest/`) | Python (`uv`, `pyodbc`, `pandas`) | Parses, cleans, maps coordinates, computes statistics, and loads raw datasets into MSSQL. |
-| **Backend API** | [pnwairfire/cmap-node-api](https://github.com/pnwairfire/cmap-node-api) (`cmap-node-api/`) | Node.js, Express | Authentication (JWT), metadata catalog endpoints, spatial/temporal query engine, and data exports. |
-| **Frontend Portal** | [pnwairfire/cmap-react](https://github.com/pnwairfire/cmap-react) (`cmap-react/`) | React, Redux, Redux-Saga, Material-UI | Interactive web portal for searching catalogs, configuring visualizations, and plotting maps and charts. |
+| **MCP Server** | `pnwairfire/cmap-stack` (`cmap-mcp/`) | TypeScript, Node.js 22, Express 5, Zod | Read-only Model Context Protocol server exposing 8 CMAP catalog, query, analytics, and health tools over `stdio` and Streamable HTTP. |
+| **Database** | [pnwairfire/DB](https://github.com/pnwairfire/DB) (`DB/`) | Microsoft SQL Server (MSSQL) | Observation tables (`time`, `lat`, `lon`, `depth`), polygon overlay tables, metadata catalogs (`tblDatasets`, `tblVariables`), analytics (`tblDataset_Stats`, `tblKeywords`), and test CSVs (`DB/data/`). |
+| **Ingestion Pipelines** | [simonscmap/DBIngest](https://github.com/simonscmap/DBIngest) (`DBIngest/`) | Python (`uv`, `pyodbc`, `pandas`, `shapely`, `pyshp`) | Initializes `Opedia` (`init_db.py`) and ingests AirNow PM2.5, NOAA HMS active fires, NIFC WFIGS fire perimeters, and NOAA HMS smoke plumes. |
+| **Backend API** | [pnwairfire/cmap-node-api](https://github.com/pnwairfire/cmap-node-api) (`cmap-node-api/`) | Node.js, Express | Authentication (JWT), metadata catalog endpoints, spatial/temporal query engine, GeoJSON polygon overlay endpoints (`/api/data/polygons/*`), and data exports. |
+| **Frontend Portal** | [pnwairfire/cmap-react](https://github.com/pnwairfire/cmap-react) (`cmap-react/`) | React, Redux, Redux-Saga, Material-UI, ArcGIS, Plotly | Interactive web portal for searching catalogs, configuring visualizations, plotting 3D Globe / 2D SparseMap charts, and overlaying fire perimeters and HMS smoke plumes. |
 
 ### Data and Control Flow (Local and AWS)
 
 ```mermaid
 flowchart LR
     subgraph Sources["External Data Sources"]
-        AN["US EPA AirNow / Raw CSVs"]
+        AN["US EPA AirNow, NOAA HMS & NIFC WFIGS"]
     end
 
     subgraph Ingest["Ingestion (DBIngest)"]
@@ -32,16 +33,20 @@ flowchart LR
         MSSQL["MSSQL Container (port 1433)"]
         API["cmap-node-api (port 8080)"]
         UI["cmap-react (port 3000 / 80)"]
+        MCP_LOCAL["cmap-mcp (optional --profile mcp, port 3001)"]
     end
 
-    subgraph ProdAWS["AWS prod (DB-Only: enable_web_stack = false)"]
-        RDS["Amazon RDS for SQL Server (Public Subnets + SG Restricted)"]
+    subgraph ProdAWS["AWS prod (enable_web_stack = false, enable_mcp_server = true)"]
+        RDS["Amazon RDS SQL Server Web (Public Subnets + SG Restricted)"]
+        MCP_PROD["cmap-mcp ECS Fargate Spot (HTTPS ALB)"]
     end
 
     AN --> PY
     PY -->|"pyodbc / ODBC 18"| MSSQL
     PY -->|"pyodbc / ODBC 18"| RDS
     MSSQL --> API
+    MSSQL --> MCP_LOCAL
+    RDS --> MCP_PROD
     API --> UI
 ```
 
@@ -57,14 +62,17 @@ flowchart LR
    cp .env.example .env
    ```
    Also configure `cmap-node-api/.env`, `cmap-react/.env`, and `DBIngest/login/credentials.py`.
-3. Start the database, API, and frontend containers:
+3. Start the database, API, and frontend containers (add `--profile mcp` to also run the optional `cmap-mcp` server on port `3001`):
    ```bash
    docker compose up -d --build
+   # Or include the optional MCP server:
+   # docker compose --profile mcp up -d --build
    ```
-4. Seed and ingest the 2025 AirNow test dataset from your host Python environment (see [Local Quickstart Tutorial](docs/tutorials/local-quickstart.md) for full details), then open:
+4. Seed and ingest the 2025 AirNow test dataset (and optional NIFC fire perimeters / NOAA HMS smoke plumes) from your host Python environment (see [Local Quickstart Tutorial](docs/tutorials/local-quickstart.md) for full details), then open:
    - **Frontend Portal**: `http://localhost:3000`
    - **Backend API**: `http://localhost:8080`
    - **MSSQL Database**: `localhost:1433`
+   - **MCP Server** *(when `--profile mcp` is enabled)*: `http://localhost:3001`
 
 ### Option 2: AWS Infrastructure (Terraform)
 
@@ -72,7 +80,7 @@ Infrastructure is managed with standard Terraform (`>= 1.15`) in [deploy/](deplo
 
 - **One-time bootstrap**: Provision the S3 state bucket, DynamoDB lock table, and GitHub Actions OIDC role via `deploy/bootstrap/`.
 - **Local Terraform**: Mirror the container stack using Terraform's Docker provider in `deploy/local/`.
-- **AWS `dev` and `prod`**: Managed in `deploy/environments/dev/` (full stack on ECS Fargate Spot) and `deploy/environments/prod/` (DB-only with RDS for SQL Server + ECS ingest task runner, `enable_web_stack = false`).
+- **AWS `dev` and `prod`**: Managed in `deploy/environments/dev/` (full web stack + containerized MSSQL sharing `prod`'s `cmap-vpc`) and `deploy/environments/prod/` (Amazon RDS for SQL Server Web + ECS Fargate Spot ingest runner + S3 staging bucket + `cmap-mcp` HTTPS service; `enable_web_stack = false`, `enable_mcp_server = true`).
 
 See the [Deployment Guide](deploy/README.md) for environment details and CLI commands.
 
@@ -98,3 +106,4 @@ All repository documentation is organized under [docs/](docs/README.md) using th
   - [System Architecture](docs/explanation/architecture.md) — Multi-repo orchestrator design and local vs. AWS topologies.
   - [Data Model and AirNow](docs/explanation/data-model-and-airnow.md) — Observation, catalog, and analytics tables.
   - [CI/CD and IaC Design](docs/explanation/cicd-and-iac.md) — GitHub Actions OIDC and environment promotion model.
+  - [CRESST Section 2.3 Materials](docs/explanation/cresst-section-2-3-materials.md) — Fire and Smoke Data Node architecture, `cmap-mcp` diagram, and production AirNow/HMS holdings.

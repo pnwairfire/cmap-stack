@@ -68,7 +68,8 @@ This returns an ARN such as `arn:aws:iam::<ACCOUNT_ID>:role/cmap-github-actions-
 - **IAM Policy (`cmap-github-actions-deploy-policy`)**: Grants scoped access to:
   - `TerraformStateAccess`: `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject`, `s3:ListBucket` on the state bucket.
   - `TerraformLockAccess`: `dynamodb:DescribeTable`, `dynamodb:GetItem`, `dynamodb:PutItem`, `dynamodb:DeleteItem` on the lock table.
-  - `WorkloadInfrastructure`: `ec2:*`, `ecs:*`, `ecr:*`, `rds:*`, `secretsmanager:*`, `kms:*`, `logs:*`, `cloudwatch:*`, `sns:*`, `elasticloadbalancing:*`, `elasticfilesystem:*`, `servicediscovery:*`, `budgets:*`.
+  - `WorkloadInfrastructure`: `ec2:*`, `ecs:*`, `ecr:*`, `rds:*`, `secretsmanager:*`, `kms:*`, `logs:*`, `cloudwatch:*`, `sns:*`, `elasticloadbalancing:*`, `elasticfilesystem:*`, `servicediscovery:*`, `budgets:*`, `route53:*`, `acm:*`.
+  - `S3IngestStagingBuckets`: `s3:*` on `arn:aws:s3:::cmap-*` and `arn:aws:s3:::cmap-*/*`.
   - `ScopedIAMRoleManagement`: IAM role/policy management restricted to `role/cmap-*`, `policy/cmap-*`, and `role/aws-service-role/*`.
 
 ---
@@ -86,13 +87,19 @@ In your GitHub repository, open **Settings** -> **Secrets and variables** -> **A
 | `JWT_SECRET` | `terraform-ci.yml`, `terraform-cd.yml`, `terraform-destroy.yml` | JWT signing secret for the `dev` Node API service. |
 | `PROD_DB_PASSWORD` | `terraform-ci.yml`, `terraform-cd.yml`, `terraform-destroy.yml` | `dbadmin` password for the `prod` RDS SQL Server instance. |
 | `UW_READER_PASSWORD` | `ingest-build-and-run.yml` | Password for the least-privilege `uw_cmap_reader` SQL Server login provisioned by `init_db.py`. |
+| `CLOUDFLARE_API_TOKEN` *(optional)* | `terraform-ci.yml`, `terraform-cd.yml`, `terraform-destroy.yml` | Cloudflare API token for automating NS delegation of `mcp.airfire.org` when `enable_mcp_server = true`. |
 
 ### Optional Repository Variables
 
 | Variable Name | Default | Description |
 | :--- | :--- | :--- |
 | `UW_ALLOWED_CIDRS` | `[]` | JSON list of CIDR blocks allowed to connect to `prod` RDS SQL Server on port `1433` (e.g., `["128.208.0.0/16"]`). |
-| `ALERT_EMAIL` | `""` | Email address subscribed to CloudWatch/SNS RDS alerts in `prod`. |
+| `ALERT_EMAIL` | `""` | Email address subscribed to CloudWatch/SNS RDS alerts and `$150/mo` AWS Budget notifications in `prod`. |
+| `CLOUDFLARE_ZONE_ID` | `8f49047801d72d4d5b369023c217cb7b` | Cloudflare Zone ID for `airfire.org` NS delegation of `mcp.airfire.org`. |
+| `MCP_ZONE_NAME` | `mcp.airfire.org` | Secondary-apex Route 53 hosted zone for AirFire MCP servers. |
+| `MCP_SUBDOMAIN` | `cmap` | Subdomain under `MCP_ZONE_NAME` (`cmap.mcp.airfire.org`). |
+| `MCP_ALLOWED_CIDRS` | `["0.0.0.0/0"]` | CIDR blocks allowed to reach the `cmap-mcp` HTTPS ALB on ports `80`/`443`. |
+| `MCP_IMAGE_TAG` | `latest` | Container image tag for `cmap-mcp` ECR repository. |
 
 ---
 
@@ -140,21 +147,26 @@ docker build -f DBIngest/Dockerfile -t "${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.
 docker push "${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/cmap-ingest-dev:latest"
 ```
 
-### Prod Environment (`enable_web_stack = false`)
+### Prod Environment (`enable_web_stack = false`, `enable_mcp_server = true`)
 
-In `prod` ([deploy/environments/prod/main.tf](../../deploy/environments/prod/main.tf)), `enable_web_stack = false`, so only the `cmap-ingest` ECR repository is needed for ECS ingest tasks:
+In `prod` ([deploy/environments/prod/main.tf](../../deploy/environments/prod/main.tf)), `enable_web_stack = false` and `enable_mcp_server = true` by default, so `cmap-ingest` (for ECS ingest tasks) and `cmap-mcp` (for the HTTPS MCP server) are the required ECR repositories:
 
 ```bash
 cd deploy/environments/prod
 terraform init
-terraform apply -target=module.compute.aws_ecr_repository.ingest
+terraform apply \
+  -target=module.compute.aws_ecr_repository.ingest \
+  -target=module.compute.aws_ecr_repository.mcp
 ```
 
-After `cmap-ingest` exists, you can push the initial ingest image via the **Ingest Image & DB Task Runner** workflow (`.github/workflows/ingest-build-and-run.yml` with action `build-only`) or manually from the repository root:
+After the repositories exist, push the initial images via `.github/workflows/ingest-build-and-run.yml` (`build-only`) and `.github/workflows/mcp-ci-cd.yml`, or manually from the repository root:
 
 ```bash
 docker build -f DBIngest/Dockerfile -t "${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/cmap-ingest:latest" .
 docker push "${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/cmap-ingest:latest"
+
+docker build -t "${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/cmap-mcp:latest" ./cmap-mcp
+docker push "${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/cmap-mcp:latest"
 ```
 
 ---

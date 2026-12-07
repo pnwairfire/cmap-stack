@@ -11,7 +11,7 @@ flowchart LR
         Allowlist["SQL Table/Column Allowlist & Zod Input Validation"]
         Transport --> Tools --> Allowlist
     end
-    RDS[("AWS RDS SQL Server Express<br/>Opedia Database (tblAirNow)<br/>uw_cmap_reader · Enforced TLS :1433")]
+    RDS[("AWS RDS SQL Server Web<br/>Opedia Database (tblAirNow, tblHMS_Fire_Points)<br/>uw_cmap_reader · Enforced TLS :1433")]
 
     LLM <-- "MCP JSON-RPC" --> Transport
     Allowlist -- "TLS :1433 (Read-Only)" --> RDS

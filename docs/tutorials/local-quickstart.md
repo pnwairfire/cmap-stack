@@ -128,11 +128,17 @@ Build and start the database, API, and frontend containers in the background:
 docker compose up -d --build
 ```
 
-This starts three services defined in `docker-compose.yml`:
+This starts three core services defined in `docker-compose.yml`:
 
 - `cmap_mssql` (`db`) on port `1433`
 - `cmap_node_api` (`api`) on port `8080`
 - `cmap_react_app` (`frontend`) on port `3000`
+
+To also build and run the optional read-only MCP server (`cmap_mcp` on port `3001`), include the `mcp` Compose profile:
+
+```bash
+docker compose --profile mcp up -d --build
+```
 
 ### Wait for Database Initialization
 
@@ -172,6 +178,18 @@ DB_TLS_VERIFY=false uv run --project DBIngest python DBIngest/insert_airnow_2025
 ```
 
 Both commands bulk-load the 2025 observations, compute summary statistics, and register the dataset in `tblDatasets`, `tblVariables`, `tblDataset_Stats`, and `tblKeywords`. Option A (`ingest_airnow.py`) writes to `dbo.tblAirNow`, whereas Option B (`insert_airnow_2025.py`) writes to `dbo.tblAirNow_2025` (and downsamples to 6-hourly resolution when `DB_SERVER` contains `dev` or `local`).
+
+### Optional: Ingest Polygon Overlays (Fire Perimeters & NOAA HMS Smoke Plumes)
+
+To test the 3D Globe and 2D SparseMap polygon overlays alongside AirNow PM2.5, you can also run the public NIFC WFIGS fire perimeter and NOAA HMS smoke plume loaders (see [Run Ingest Tasks](../how-to/run-ingest-tasks.md) for all flags):
+
+```bash
+DB_SERVER=localhost DB_PORT=1433 DB_USER=sa DB_PASSWORD='YourStrong!Passw0rd' DB_TLS_VERIFY=false \
+uv run --project DBIngest python DBIngest/ingest_fire_perimeters.py --start-date 2025-07-01 --end-date 2025-07-15
+
+DB_SERVER=localhost DB_PORT=1433 DB_USER=sa DB_PASSWORD='YourStrong!Passw0rd' DB_TLS_VERIFY=false \
+uv run --project DBIngest python DBIngest/ingest_hms_smoke.py --start-date 2025-07-01 --end-date 2025-07-15
+```
 
 ---
 

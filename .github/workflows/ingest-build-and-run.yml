@@ -27,6 +27,8 @@ on:
           - init-db
           - ingest-airnow-2025
           - ingest-airnow-all
+          - ingest-fire-perimeters
+          - ingest-hms-smoke
 
 permissions:
   id-token: write
@@ -47,9 +49,10 @@ jobs:
         working-directory: DBIngest
         run: |
           uv sync --group dev
-          uv run ruff check init_db.py ingest_airnow.py
-          uv run ruff format --check init_db.py ingest_airnow.py
-          uv run ty check init_db.py ingest_airnow.py
+          uv run ruff check init_db.py ingest_airnow.py polygon_utils.py ingest_fire_perimeters.py ingest_hms_smoke.py tests/test_polygons.py
+          uv run ruff format --check init_db.py ingest_airnow.py polygon_utils.py ingest_fire_perimeters.py ingest_hms_smoke.py tests/test_polygons.py
+          uv run ty check init_db.py ingest_airnow.py polygon_utils.py ingest_fire_perimeters.py ingest_hms_smoke.py tests/test_polygons.py
+          uv run pytest tests/test_polygons.py
 
   build-push:
     name: Build & Push Ingest Image
@@ -113,6 +116,10 @@ jobs:
             CMD="[\"uv\",\"run\",\"--no-dev\",\"python\",\"init_db.py\"]"
           elif [ "$ACTION" = "ingest-airnow-all" ]; then
             CMD="[\"uv\",\"run\",\"--no-dev\",\"python\",\"ingest_airnow.py\"]"
+          elif [ "$ACTION" = "ingest-fire-perimeters" ]; then
+            CMD="[\"uv\",\"run\",\"--no-dev\",\"python\",\"ingest_fire_perimeters.py\"]"
+          elif [ "$ACTION" = "ingest-hms-smoke" ]; then
+            CMD="[\"uv\",\"run\",\"--no-dev\",\"python\",\"ingest_hms_smoke.py\"]"
           fi
 
           aws ecs run-task \

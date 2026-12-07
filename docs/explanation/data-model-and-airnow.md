@@ -8,7 +8,7 @@ This document explains how the CMAP (Collaborative Marine Atlas Project) SQL Ser
 
 CMAP structures every dataset in SQL Server around three coordinated layers:
 
-1. **Observation Tables** (for example, `tblSeaFlow`, `tblArgoCore_REP`, `tblAirNow`, or `tblAirNow_2025`):
+1. **Observation Tables** (for example, `tblSeaFlow`, `tblArgoCore_REP`, `tblAirNow`, `tblAirNow_2025`, or `tblHMS_Fire_Points`):
    - Store the actual measurements in a **long (tidy) relational layout**.
    - Every observation row pairs four mandatory coordinate dimensions—`time` (`datetime`), `lat` (`float`), `lon` (`float`), and `depth` (`float`)—with one or more measured variable columns (such as `pm25`) and optional site/device identifiers.
    - Indexed uniquely on `(time, lat, lon, depth)` for fast spatial and temporal slicing:
@@ -91,6 +91,16 @@ Because CMAP originated as an oceanographic platform, its UI includes a depth ra
 
 - **`tblKeywords`**: Must link `var_ID` to terms such as `"PM2.5"`, `"air quality"`, `"pollution"`, and `"EPA"` so catalog text searches return the dataset.
 - **`tblDataset_Regions`**: Must link the dataset to an entry in `tblRegions` (such as `Global` or `North America`) so regional filters include it.
+
+---
+
+## 5. Polygon Overlay Tables (`tblFire_Perimeters` & `tblHMS_Smoke_Plumes`)
+
+Wildfire perimeters (NIFC WFIGS) and smoke plumes (NOAA NESDIS HMS) are vector polygons rather than scalar point observations. To support them alongside AirNow PM2.5 without breaking existing UW CMAP point/grid clients:
+
+- **Opedia-Compatible Schema (`DBIngest/polygon_utils.py`)**: Both `dbo.tblFire_Perimeters` and `dbo.tblHMS_Smoke_Plumes` preserve Opedia's core coordinate columns (`time`, `lat`, `lon`, `depth DEFAULT 0.0` using the polygon centroid) alongside simplified, coordinate-rounded GeoJSON (`geometry_geojson nvarchar(max)`), explicit bounding-box columns (`min_lat`, `max_lat`, `min_lon`, `max_lon`), `vertex_count`, `IGNORE_DUP_KEY = ON` unique keys (`perimeter_id`, `plume_id`) for idempotent batch loads, and composite `(time, [density,] min_lat, max_lat, min_lon, max_lon)` indexes for viewport overlap queries.
+- **Catalog Registration with `Visualize = 0`**: Both datasets are registered in `tblDatasets`, `tblVariables`, `tblDataset_Stats`, and `tblKeywords` so they are discoverable in `EXEC dbo.uspCatalog`, but set **`tblVariables.Visualize = 0`** deliberately. This prevents legacy point/grid plotting code in upstream UW CMAP from attempting scalar scatter/heatmap queries against GeoJSON strings.
+- **Dedicated GeoJSON API & Dual-Renderer UI**: `cmap-node-api` serves parameterized bounding-box and time-windowed GeoJSON `FeatureCollection` responses from `GET /api/data/polygons/fire-perimeters` (supporting `mode=latest|all`, `minAcres`, `limit`) and `GET /api/data/polygons/hms-smoke` (supporting `day` or `mode=all`, `densities=Light,Medium,Heavy`, `limit`). `cmap-react` renders both layers synchronously on the 3D ArcGIS Globe (with interactive popups and smoke density filters) and on the 2D Plotly SparseMap.
 
 ---
 
