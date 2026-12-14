@@ -2,9 +2,11 @@ locals {
   ecs_service_subnets = var.environment == "prod" ? var.private_subnets : var.public_subnets
   assign_public_ip    = var.environment == "prod" ? false : true
 
-  db_server   = var.environment == "prod" ? (length(aws_db_instance.mssql) > 0 ? aws_db_instance.mssql[0].address : "") : "db.cmap.local"
-  db_username = var.environment == "prod" ? var.aws_db_username : "sa"
-  db_password = var.environment == "prod" ? var.aws_db_password : var.mssql_sa_password
+  db_server        = var.environment == "prod" ? (length(aws_db_instance.mssql) > 0 ? aws_db_instance.mssql[0].address : "") : "db.cmap.local"
+  db_username      = var.environment == "prod" ? var.aws_db_username : "sa"
+  db_password      = var.environment == "prod" ? var.aws_db_password : var.mssql_sa_password
+  enable_web_https = var.enable_web_stack && var.web_zone_name != "" && var.web_subdomain != ""
+  web_fqdn         = local.enable_web_https ? "${var.web_subdomain}.${trimsuffix(var.web_zone_name, ".")}" : ""
 }
 
 # ------------------------------------------------------------------------------
@@ -788,14 +790,29 @@ resource "aws_lb_listener" "http" {
   port              = "80"
   protocol          = "HTTP"
 
-  default_action {
-    type             = "forward"
-    target_group_arn = aws_lb_target_group.frontend[0].arn
+  dynamic "default_action" {
+    for_each = local.enable_web_https ? [1] : []
+    content {
+      type = "redirect"
+      redirect {
+        port        = "443"
+        protocol    = "HTTPS"
+        status_code = "HTTP_301"
+      }
+    }
+  }
+
+  dynamic "default_action" {
+    for_each = local.enable_web_https ? [] : [1]
+    content {
+      type             = "forward"
+      target_group_arn = aws_lb_target_group.frontend[0].arn
+    }
   }
 }
 
 resource "aws_lb_listener_rule" "api_routing" {
-  count        = var.enable_web_stack ? 1 : 0
+  count        = var.enable_web_stack && !local.enable_web_https ? 1 : 0
   listener_arn = aws_lb_listener.http[0].arn
   priority     = 10
 
@@ -808,6 +825,96 @@ resource "aws_lb_listener_rule" "api_routing" {
     path_pattern {
       values = ["/api/*"]
     }
+  }
+}
+
+data "aws_route53_zone" "web" {
+  count        = local.enable_web_https ? 1 : 0
+  name         = "${trimsuffix(var.web_zone_name, ".")}."
+  private_zone = false
+}
+
+resource "aws_acm_certificate" "web" {
+  count             = local.enable_web_https ? 1 : 0
+  domain_name       = local.web_fqdn
+  validation_method = "DNS"
+
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+resource "aws_route53_record" "web_cert_validation" {
+  count = local.enable_web_https ? 1 : 0
+
+  allow_overwrite = true
+  name            = tolist(aws_acm_certificate.web[0].domain_validation_options)[0].resource_record_name
+  records         = [tolist(aws_acm_certificate.web[0].domain_validation_options)[0].resource_record_value]
+  ttl             = 60
+  type            = tolist(aws_acm_certificate.web[0].domain_validation_options)[0].resource_record_type
+  zone_id         = data.aws_route53_zone.web[0].zone_id
+}
+
+resource "aws_acm_certificate_validation" "web" {
+  count                   = local.enable_web_https ? 1 : 0
+  certificate_arn         = aws_acm_certificate.web[0].arn
+  validation_record_fqdns = [aws_route53_record.web_cert_validation[0].fqdn]
+}
+
+resource "aws_lb_listener" "https" {
+  count             = local.enable_web_https ? 1 : 0
+  load_balancer_arn = aws_lb.cmap[0].arn
+  port              = "443"
+  protocol          = "HTTPS"
+  ssl_policy        = "ELBSecurityPolicy-TLS13-1-2-2021-06"
+  certificate_arn   = aws_acm_certificate_validation.web[0].certificate_arn
+
+  default_action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.frontend[0].arn
+  }
+}
+
+resource "aws_lb_listener_rule" "api_routing_https" {
+  count        = local.enable_web_https ? 1 : 0
+  listener_arn = aws_lb_listener.https[0].arn
+  priority     = 10
+
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.api[0].arn
+  }
+
+  condition {
+    path_pattern {
+      values = ["/api/*"]
+    }
+  }
+}
+
+resource "aws_route53_record" "web_alias_a" {
+  count   = local.enable_web_https ? 1 : 0
+  zone_id = data.aws_route53_zone.web[0].zone_id
+  name    = local.web_fqdn
+  type    = "A"
+
+  alias {
+    name                   = aws_lb.cmap[0].dns_name
+    zone_id                = aws_lb.cmap[0].zone_id
+    evaluate_target_health = true
+  }
+}
+
+resource "aws_route53_record" "web_alias_aaaa" {
+  count   = local.enable_web_https ? 1 : 0
+  zone_id = data.aws_route53_zone.web[0].zone_id
+  name    = local.web_fqdn
+  type    = "AAAA"
+
+  alias {
+    name                   = aws_lb.cmap[0].dns_name
+    zone_id                = aws_lb.cmap[0].zone_id
+    evaluate_target_health = true
   }
 }
 
@@ -897,6 +1004,7 @@ resource "aws_ecs_service" "api" {
 
   depends_on = [
     aws_lb_listener.http,
+    aws_lb_listener.https,
     aws_ecs_service.db,
     aws_db_instance.mssql
   ]
@@ -925,7 +1033,7 @@ resource "aws_ecs_task_definition" "frontend" {
       ]
       environment = [
         { name = "NODE_ENV", value = var.environment == "prod" ? "production" : "development" },
-        { name = "REACT_APP_API_URL", value = "http://${aws_lb.cmap[0].dns_name}" }
+        { name = "REACT_APP_API_URL", value = local.enable_web_https ? "https://${local.web_fqdn}" : "http://${aws_lb.cmap[0].dns_name}" }
       ]
       logConfiguration = {
         logDriver = "awslogs"
@@ -966,6 +1074,7 @@ resource "aws_ecs_service" "frontend" {
 
   depends_on = [
     aws_lb_listener.http,
+    aws_lb_listener.https,
     aws_ecs_service.api
   ]
 }

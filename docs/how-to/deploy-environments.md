@@ -159,6 +159,6 @@ To tear down an AWS environment via GitHub Actions, use [`.github/workflows/terr
 The workflow authenticates via OIDC, runs `terraform init` in `deploy/environments/<environment>`, checks `terraform state list` (skipping cleanly if no resources exist), and executes `terraform destroy -auto-approve`.
 
 > [!NOTE]
-> `terraform-destroy.yml` also runs automatically on a nightly cron schedule (`0 7 * * *`, `07:00 UTC` / `23:00 PST`) targeting `dev`, so ephemeral `dev` stacks left running overnight are torn down automatically.
+> `terraform-destroy.yml` runs on a daily cron schedule (`0 7 * * *`, `07:00 UTC` / `23:00 PST`) targeting `dev` and auto-destroys the stack once `environments/dev/terraform.tfstate` is at least 5 days old (based on S3 `LastModified`).
 
 To destroy from the CLI instead, run `terraform destroy` from `deploy/environments/dev` or `deploy/environments/prod` with the same `TF_VAR_*` environment variables used during `apply`.

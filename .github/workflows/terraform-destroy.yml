@@ -2,7 +2,7 @@ name: Terraform Destroy
 
 on:
   schedule:
-    # Auto-destroy dev nightly at 07:00 UTC (23:00 PST / 00:00 PDT) if left running
+    # Check dev stack age daily at 07:00 UTC (23:00 PST / 00:00 PDT) and auto-destroy once >= 5 days old
     - cron: "0 7 * * *"
   workflow_dispatch:
     inputs:
@@ -58,4 +58,23 @@ jobs:
             echo "No resources in ${TARGET_ENV} state; skipping destroy."
             exit 0
           fi
+
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "${TARGET_ENV}" = "dev" ]; then
+            LAST_MODIFIED=$(aws s3api head-object \
+              --bucket cmap-terraform-state \
+              --key environments/dev/terraform.tfstate \
+              --query LastModified \
+              --output text)
+            LAST_EPOCH=$(date -u -d "$LAST_MODIFIED" +%s)
+            NOW_EPOCH=$(date -u +%s)
+            AGE_SECONDS=$((NOW_EPOCH - LAST_EPOCH))
+            TTL_SECONDS=$((5 * 86400))
+
+            if [ "$AGE_SECONDS" -lt "$TTL_SECONDS" ]; then
+              echo "Dev state last modified ${LAST_MODIFIED} (${AGE_SECONDS}s ago < ${TTL_SECONDS}s / 5d TTL); skipping scheduled destroy."
+              exit 0
+            fi
+            echo "Dev state last modified ${LAST_MODIFIED} (${AGE_SECONDS}s ago >= ${TTL_SECONDS}s / 5d TTL); proceeding with scheduled destroy."
+          fi
+
           terraform destroy -auto-approve

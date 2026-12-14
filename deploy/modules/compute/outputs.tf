@@ -3,6 +3,11 @@ output "alb_dns_name" {
   value       = length(aws_lb.cmap) > 0 ? aws_lb.cmap[0].dns_name : ""
 }
 
+output "web_url" {
+  description = "Web UI URL (HTTPS custom domain when configured, otherwise ALB HTTP URL)"
+  value       = local.enable_web_https ? "https://${local.web_fqdn}" : (length(aws_lb.cmap) > 0 ? "http://${aws_lb.cmap[0].dns_name}" : "")
+}
+
 output "ecs_cluster_name" {
   description = "The name of the ECS cluster"
   value       = aws_ecs_cluster.cmap.name

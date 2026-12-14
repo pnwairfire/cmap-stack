@@ -29,4 +29,16 @@ variable "skip_aws_checks" {
   default     = false
 }
 
+variable "web_subdomain" {
+  type        = string
+  description = "Subdomain under web_zone_name for the dev web UI"
+  default     = "cmap"
+}
+
+variable "web_zone_name" {
+  type        = string
+  description = "Existing Route 53 hosted zone for the dev web UI"
+  default     = "dev.airfire.org"
+}
+
 
