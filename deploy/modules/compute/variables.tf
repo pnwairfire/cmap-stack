@@ -146,3 +146,15 @@ variable "vpc_id" {
   description = "VPC ID where resources are deployed"
 }
 
+variable "web_subdomain" {
+  type        = string
+  description = "Optional subdomain under web_zone_name for the web stack HTTPS endpoint (e.g. 'cmap' -> cmap.dev.airfire.org)"
+  default     = ""
+}
+
+variable "web_zone_name" {
+  type        = string
+  description = "Optional existing Route 53 hosted zone for the web stack HTTPS endpoint (e.g. 'dev.airfire.org')"
+  default     = ""
+}
+

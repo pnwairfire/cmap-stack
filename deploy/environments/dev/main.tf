@@ -31,6 +31,14 @@ resource "aws_security_group" "alb" {
     cidr_blocks = ["0.0.0.0/0"]
   }
 
+  ingress {
+    description = "HTTPS"
+    protocol    = "tcp"
+    from_port   = 443
+    to_port     = 443
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
   egress {
     protocol    = "-1"
     from_port   = 0
@@ -94,4 +102,6 @@ module "compute" {
   ecs_sg_id         = aws_security_group.ecs.id
   mssql_sa_password = var.mssql_sa_password
   jwt_secret        = var.jwt_secret
+  web_zone_name     = var.web_zone_name
+  web_subdomain     = var.web_subdomain
 }

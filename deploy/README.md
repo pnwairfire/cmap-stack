@@ -72,7 +72,7 @@ terraform destroy -auto-approve
 AWS deployments are normally executed automatically by GitHub Actions (running on UW AWS CodeBuild runners with OIDC authentication):
 - Pull requests touching `deploy/**` trigger `.github/workflows/terraform-ci.yml` (`terraform fmt -check`, module unit tests, and `terraform plan` for `dev` and `prod`).
 - Version tags (`v*`) touching `deploy/**` deploy to `prod` via `.github/workflows/terraform-cd.yml`; `dev` (or `prod`) can be deployed manually via `workflow_dispatch`.
-- Manual teardown (for `dev` or `prod`) and nightly `dev` auto-destroy (`07:00 UTC`, cron `0 7 * * *`) are handled by `.github/workflows/terraform-destroy.yml`.
+- Manual teardown (for `dev` or `prod`) and `dev` 5-day TTL auto-destroy (checked daily at `07:00 UTC`, cron `0 7 * * *`) are handled by `.github/workflows/terraform-destroy.yml`.
 - Changes under `cmap-mcp/**` trigger `.github/workflows/mcp-ci-cd.yml` (typecheck, tests, immutable ECR push, and tag/`workflow_dispatch` ECS prod rollout).
 
 To run `plan` locally against `dev` or `prod`:
