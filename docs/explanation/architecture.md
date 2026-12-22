@@ -12,14 +12,14 @@ This document explains why `cmap-stack` is structured as a multi-repo orchestrat
 | :--- | :--- | :--- | :--- |
 | **MCP Server** | `cmap-mcp/` | Tracked in `pnwairfire/cmap-stack` | TypeScript/Node 22 read-only Model Context Protocol server exposing 8 CMAP catalog, query, analytics, and health tools over `stdio` and Streamable HTTP. |
 | **Database** | `DB/` | `pnwairfire/DB` *(gitignored)* | Microsoft SQL Server schema, observation tables, polygon overlay tables, metadata catalogs, analytics tables, and sample AirNow CSVs. |
-| **Ingestion** | `DBIngest/` | `simonscmap/DBIngest` *(gitignored)* | Python (`uv`, `pyodbc`, `pandas`, `shapely`, `pyshp`, `boto3`) batch pipelines that transform AirNow, HMS fire/smoke, and WFIGS perimeter datasets and load them into MSSQL. |
+| **Ingestion** | `DBIngest/` | `pnwairfire/DBIngest` *(gitignored)* | Python (`uv`, `pyodbc`, `pandas`, `shapely`, `pyshp`, `boto3`) batch pipelines that transform AirNow, HMS fire/smoke, and WFIGS perimeter datasets and load them into MSSQL. |
 | **Backend API** | `cmap-node-api/` | `pnwairfire/cmap-node-api` *(gitignored)* | Node.js/Express REST API for JWT authentication, catalog search, spatial/temporal queries, GeoJSON polygon overlay endpoints (`/api/data/polygons/*`), and data exports. |
 | **Frontend Portal** | `cmap-react/` | `pnwairfire/cmap-react` *(gitignored)* | React/Redux/Material-UI web portal for dataset discovery, interactive 3D ArcGIS Globe & 2D Plotly SparseMap plotting, and polygon overlays. |
 
 ### Why Separate Repositories?
 
 - **Independent Lifecycles**: The SQL Server schema (`DB/`), Python ingestion tooling (`DBIngest/`), Node.js API (`cmap-node-api/`), and React frontend (`cmap-react/`) evolve on different schedules and have distinct language toolchains (`mssql`, `uv`/Python, Node.js).
-- **Upstream Alignment**: `DBIngest/` tracks upstream `simonscmap/DBIngest` conventions, while `cmap-stack` encapsulates AirFire-specific container wiring (`docker-compose.yml`), Terraform infrastructure (`deploy/`), and GitHub Actions automation (`.github/workflows/`).
+- **Upstream Alignment**: `pnwairfire/DBIngest` forks and tracks upstream `simonscmap/DBIngest` conventions, while `cmap-stack` encapsulates AirFire-specific container wiring (`docker-compose.yml`), Terraform infrastructure (`deploy/`), and GitHub Actions automation (`.github/workflows/`).
 - **Single Entry Point for Operations**: Operators and developers only need one repository (`cmap-stack`) to stand up the full local stack or deploy AWS infrastructure.
 
 ---

@@ -4,10 +4,9 @@ This guide walks through the one-time AWS account setup required before deployin
 
 The bootstrap configuration in [deploy/bootstrap/](../../deploy/bootstrap/) provisions:
 
-- **S3 State Bucket** (`aws_s3_bucket.state`) for encrypted, versioned Terraform remote state.
-- **DynamoDB Lock Table** (`aws_dynamodb_table.locks`) for distributed state locking.
+- **S3 State Bucket** (`aws_s3_bucket.state`) for encrypted, versioned Terraform remote state and native S3 lockfiles (`use_lockfile = true`).
 - **GitHub OIDC Identity Provider** (`aws_iam_openid_connect_provider.github`) for passwordless CI/CD authentication.
-- **GitHub Actions IAM Role and Policy** (`aws_iam_role.github_actions`, `aws_iam_policy.github_actions_deploy`) with scoped permissions for Terraform state, locks, and CMAP workload infrastructure.
+- **GitHub Actions IAM Role and Policy** (`aws_iam_role.github_actions`, `aws_iam_policy.github_actions_deploy`) with scoped permissions for Terraform state/lockfiles and CMAP workload infrastructure.
 
 ---
 
@@ -27,8 +26,7 @@ Inspect [deploy/bootstrap/variables.tf](../../deploy/bootstrap/variables.tf) and
 | Variable | Default | Purpose |
 | :--- | :--- | :--- |
 | `aws_region` | `us-west-2` | AWS region for bootstrap resources. |
-| `state_bucket_name` | `cmap-terraform-state` | Globally unique S3 bucket name for Terraform state. |
-| `lock_table_name` | `cmap-terraform-locks` | DynamoDB table name for state locking (`LockID` hash key, `PAY_PER_REQUEST`). |
+| `state_bucket_name` | `cmap-terraform-state` | Globally unique S3 bucket name for Terraform state and native lockfiles. |
 | `github_repository` | `pnwairfire/cmap-stack` | Legacy `owner/repo` pattern for OIDC subject matching. |
 | `github_org` | `pnwairfire` | GitHub organization name for immutable OIDC subject matching. |
 | `github_org_id` | `11236785` | Immutable GitHub organization ID. |
@@ -42,7 +40,7 @@ Inspect [deploy/bootstrap/variables.tf](../../deploy/bootstrap/variables.tf) and
 
 ## Step 2: Provision Global Bootstrap Resources
 
-Run Terraform in [deploy/bootstrap/](../../deploy/bootstrap/) to create the S3 bucket, DynamoDB table, OIDC provider, and IAM deployment role:
+Run Terraform in [deploy/bootstrap/](../../deploy/bootstrap/) to create the hardened S3 state bucket, OIDC provider, and IAM deployment role:
 
 ```bash
 cd deploy/bootstrap
@@ -61,13 +59,11 @@ This returns an ARN such as `arn:aws:iam::<ACCOUNT_ID>:role/cmap-github-actions-
 
 ### What Gets Created
 
-- **S3 Bucket (`aws_s3_bucket.state`)**: `force_destroy = false`, versioning enabled, `AES256` server-side encryption, and all public access blocked.
-- **DynamoDB Table (`aws_dynamodb_table.locks`)**: `PAY_PER_REQUEST` billing mode with `LockID` string hash key.
+- **S3 Bucket (`aws_s3_bucket.state`)**: `force_destroy = false`, versioning enabled, `AES256` server-side encryption with S3 Bucket Keys enabled (`bucket_key_enabled = true`) and SSE-C blocked, all public access blocked, a `DenyInsecureTransport` bucket policy enforcing TLS-only (`aws:SecureTransport`), and a lifecycle rule aborting incomplete multipart uploads after 7 days. Terraform remote backends lock state natively in the same bucket via `use_lockfile = true`.
 - **OIDC Provider (`aws_iam_openid_connect_provider.github`)**: Trusts `https://token.actions.githubusercontent.com` for audience `sts.amazonaws.com` (thumbprint `6973562cc4b40dc9fae56b0e44fc9020635d558d`).
 - **IAM Role (`cmap-github-actions-deploy-role`)**: Allows `sts:AssumeRoleWithWebIdentity` only when `aud` is `sts.amazonaws.com` and `sub` matches either `repo:<github_org>@<github_org_id>/<github_repo>@<github_repo_id>:*` or `repo:<github_repository>:*`.
 - **IAM Policy (`cmap-github-actions-deploy-policy`)**: Grants scoped access to:
-  - `TerraformStateAccess`: `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject`, `s3:ListBucket` on the state bucket.
-  - `TerraformLockAccess`: `dynamodb:DescribeTable`, `dynamodb:GetItem`, `dynamodb:PutItem`, `dynamodb:DeleteItem` on the lock table.
+  - `TerraformStateAccess`: `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject`, `s3:ListBucket` on the state bucket (covering both state objects and native `.tflock` lockfiles).
   - `WorkloadInfrastructure`: `ec2:*`, `ecs:*`, `ecr:*`, `rds:*`, `secretsmanager:*`, `kms:*`, `logs:*`, `cloudwatch:*`, `sns:*`, `elasticloadbalancing:*`, `elasticfilesystem:*`, `servicediscovery:*`, `budgets:*`, `route53:*`, `acm:*`.
   - `S3IngestStagingBuckets`: `s3:*` on `arn:aws:s3:::cmap-*` and `arn:aws:s3:::cmap-*/*`.
   - `ScopedIAMRoleManagement`: IAM role/policy management restricted to `role/cmap-*`, `policy/cmap-*`, and `role/aws-service-role/*`.

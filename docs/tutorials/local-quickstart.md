@@ -33,7 +33,7 @@ git clone git@github.com:pnwairfire/cmap-stack.git
 cd cmap-stack
 
 git clone git@github.com:pnwairfire/DB.git DB
-git clone git@github.com:simonscmap/DBIngest.git DBIngest
+git clone git@github.com:pnwairfire/DBIngest.git DBIngest
 git clone git@github.com:pnwairfire/cmap-node-api.git cmap-node-api
 git clone git@github.com:pnwairfire/cmap-react.git cmap-react
 ```

@@ -9,7 +9,7 @@ This directory contains all Terraform configurations for running CMAP locally wi
 ```text
 deploy/
 ├── .terraform-version          # Pinned Terraform CLI version (1.15.6)
-├── bootstrap/                  # One-time AWS S3 state bucket, DynamoDB lock table, and GitHub OIDC role
+├── bootstrap/                  # One-time hardened AWS S3 state bucket (native lockfile) and GitHub OIDC role
 │   └── ecr_target_setup.sh     # Helper script for ECR repository setup
 ├── local/                      # Local Docker provider Terraform configuration
 │   ├── main.tf                 # Docker network (cmap_network) and volume (mssql_data)
@@ -41,7 +41,7 @@ deploy/
 
 ### 1. One-Time AWS Bootstrap
 
-Run `bootstrap/` once per AWS account to create the `cmap-terraform-state` S3 bucket, `cmap-terraform-locks` DynamoDB table, and the `cmap-github-actions-deploy-role` OIDC role:
+Run `bootstrap/` once per AWS account to create the hardened `cmap-terraform-state` S3 bucket (with native S3 lockfiles via `use_lockfile = true`, `AES256` + S3 Bucket Keys, TLS-only policy, and multipart upload cleanup) and the `cmap-github-actions-deploy-role` OIDC role:
 
 ```bash
 cd deploy/bootstrap

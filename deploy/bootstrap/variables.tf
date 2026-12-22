@@ -34,12 +34,6 @@ variable "github_repo_id" {
   default     = "1263170154"
 }
 
-variable "lock_table_name" {
-  type        = string
-  description = "The name of the DynamoDB table for state locking"
-  default     = "cmap-terraform-locks"
-}
-
 variable "state_bucket_name" {
   type        = string
   description = "The name of the S3 bucket to store Terraform state"

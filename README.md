@@ -13,7 +13,7 @@ The Simons Collaborative Marine Atlas Project (CMAP) is an open-source data cata
 | **Stack Orchestrator** | `pnwairfire/cmap-stack` (this repo) | Docker Compose, Terraform, GitHub Actions | Local container orchestration, AWS IaC (`deploy/`), CI/CD workflows, and documentation (`docs/`). |
 | **MCP Server** | `pnwairfire/cmap-stack` (`cmap-mcp/`) | TypeScript, Node.js 22, Express 5, Zod | Read-only Model Context Protocol server exposing 8 CMAP catalog, query, analytics, and health tools over `stdio` and Streamable HTTP. |
 | **Database** | [pnwairfire/DB](https://github.com/pnwairfire/DB) (`DB/`) | Microsoft SQL Server (MSSQL) | Observation tables (`time`, `lat`, `lon`, `depth`), polygon overlay tables, metadata catalogs (`tblDatasets`, `tblVariables`), analytics (`tblDataset_Stats`, `tblKeywords`), and test CSVs (`DB/data/`). |
-| **Ingestion Pipelines** | [simonscmap/DBIngest](https://github.com/simonscmap/DBIngest) (`DBIngest/`) | Python (`uv`, `pyodbc`, `pandas`, `shapely`, `pyshp`) | Initializes `Opedia` (`init_db.py`) and ingests AirNow PM2.5, NOAA HMS active fires, NIFC WFIGS fire perimeters, and NOAA HMS smoke plumes. |
+| **Ingestion Pipelines** | [pnwairfire/DBIngest](https://github.com/pnwairfire/DBIngest) (`DBIngest/`) | Python (`uv`, `pyodbc`, `pandas`, `shapely`, `pyshp`) | Initializes `Opedia` (`init_db.py`) and ingests AirNow PM2.5, NOAA HMS active fires, NIFC WFIGS fire perimeters, and NOAA HMS smoke plumes. |
 | **Backend API** | [pnwairfire/cmap-node-api](https://github.com/pnwairfire/cmap-node-api) (`cmap-node-api/`) | Node.js, Express | Authentication (JWT), metadata catalog endpoints, spatial/temporal query engine, GeoJSON polygon overlay endpoints (`/api/data/polygons/*`), and data exports. |
 | **Frontend Portal** | [pnwairfire/cmap-react](https://github.com/pnwairfire/cmap-react) (`cmap-react/`) | React, Redux, Redux-Saga, Material-UI, ArcGIS, Plotly | Interactive web portal for searching catalogs, configuring visualizations, plotting 3D Globe / 2D SparseMap charts, and overlaying fire perimeters and HMS smoke plumes. |
 
@@ -78,7 +78,7 @@ flowchart LR
 
 Infrastructure is managed with standard Terraform (`>= 1.15`) in [deploy/](deploy/README.md) and automated via GitHub Actions OIDC:
 
-- **One-time bootstrap**: Provision the S3 state bucket, DynamoDB lock table, and GitHub Actions OIDC role via `deploy/bootstrap/`.
+- **One-time bootstrap**: Provision the hardened S3 state bucket (with native S3 lockfiles via `use_lockfile = true`) and GitHub Actions OIDC role via `deploy/bootstrap/`.
 - **Local Terraform**: Mirror the container stack using Terraform's Docker provider in `deploy/local/`.
 - **AWS `dev` and `prod`**: Managed in `deploy/environments/dev/` (full web stack + containerized MSSQL sharing `prod`'s `cmap-vpc`) and `deploy/environments/prod/` (Amazon RDS for SQL Server Web + ECS Fargate Spot ingest runner + S3 staging bucket + `cmap-mcp` HTTPS service; `enable_web_stack = false`, `enable_mcp_server = true`).
 
@@ -94,7 +94,7 @@ All repository documentation is organized under [docs/](docs/README.md) using th
   - [Local Quickstart](docs/tutorials/local-quickstart.md) — Set up and run the full CMAP stack locally.
   - [Ingesting a Custom Dataset](docs/tutorials/ingest-custom-dataset.md) — Step-by-step guide for scientists and non-technical contributors.
 - **How-To Guides** (task-oriented):
-  - [Bootstrap AWS Infrastructure](docs/how-to/bootstrap-aws.md) — One-time S3 state, DynamoDB locks, and OIDC setup.
+  - [Bootstrap AWS Infrastructure](docs/how-to/bootstrap-aws.md) — One-time S3 state (encryption, native locking) and OIDC setup.
   - [Deploy Environments](docs/how-to/deploy-environments.md) — Deploy, update, and destroy `local`, `dev`, and `prod`.
   - [Run Ingest Tasks](docs/how-to/run-ingest-tasks.md) — Run `DBIngest` locally with `uv` or on AWS ECS Fargate Spot.
 - **Reference** (information-oriented):

@@ -17,7 +17,7 @@ Manual cloud provisioning ("click-ops") introduces configuration drift between l
 
 `cmap-stack` uses **standard Terraform** (`>= 1.15`; `.terraform-version` pins `1.15.6` and GitHub Actions runs `1.15.0`) rather than external SaaS orchestrators, keeping all state and execution within AWS and GitHub:
 
-1. **One-Time Account Bootstrap (`deploy/bootstrap/`)**: Provisions the remote state S3 bucket (`cmap-terraform-state`), DynamoDB state lock table (`cmap-terraform-locks`), GitHub OIDC identity provider, and `cmap-github-actions-deploy-role` IAM role.
+1. **One-Time Account Bootstrap (`deploy/bootstrap/`)**: Provisions the hardened remote state S3 bucket (`cmap-terraform-state`, with `AES256` + S3 Bucket Keys, TLS-only bucket policy, multipart upload cleanup, and native S3 lockfiles via `use_lockfile = true`), GitHub OIDC identity provider, and `cmap-github-actions-deploy-role` IAM role.
 2. **Local Container Sandbox (`deploy/local/`)**: Uses the Terraform Docker provider with local state to mirror the MSSQL, `cmap-node-api`, `cmap-react`, and `cmap_ingest` stack on a developer workstation.
 3. **Reusable AWS Modules (`deploy/modules/`)**:
    - `networking/`: VPC, public/private subnets, Internet Gateway, route tables, security groups (including optional MCP HTTPS/3001 rules), and optional VPC endpoints.
@@ -69,6 +69,6 @@ flowchart LR
 ## Related Documentation
 
 - [Terraform and CI/CD Reference](../reference/terraform-and-cicd.md) — CLI commands, module variables/outputs, workflow triggers, secrets, and variables.
-- [Bootstrap AWS Infrastructure How-To](../how-to/bootstrap-aws.md) — One-time S3, DynamoDB, and OIDC role setup.
+- [Bootstrap AWS Infrastructure How-To](../how-to/bootstrap-aws.md) — One-time S3 state (encryption, native locking) and OIDC role setup.
 - [Deploy Environments How-To](../how-to/deploy-environments.md) — Step-by-step deployment and teardown procedures.
 - [Deployment Directory README](../../deploy/README.md) — Structural overview of `deploy/`.

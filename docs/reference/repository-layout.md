@@ -23,7 +23,7 @@ cmap-stack/
 ├── deploy/
 │   ├── .terraform-version       # Pinned Terraform CLI version (1.15.6)
 │   ├── README.md                # Terraform deployment overview
-│   ├── bootstrap/               # One-time S3 state bucket, DynamoDB lock table, OIDC role
+│   ├── bootstrap/               # One-time hardened S3 state bucket (native lockfile), OIDC role
 │   ├── environments/
 │   │   ├── dev/                 # AWS dev environment (full web stack + containerized DB in shared prod VPC)
 │   │   └── prod/                # AWS prod environment (RDS Web + ingest runner + S3 staging + cmap-mcp)
@@ -40,7 +40,7 @@ cmap-stack/
 │   ├── figures/
 │   └── superpowers/             # Design specs and implementation plans
 ├── DB/                          # [gitignored] Sibling repo: pnwairfire/DB
-├── DBIngest/                    # [gitignored] Sibling repo: simonscmap/DBIngest
+├── DBIngest/                    # [gitignored] Sibling repo: pnwairfire/DBIngest
 ├── cmap-node-api/               # [gitignored] Sibling repo: pnwairfire/cmap-node-api
 └── cmap-react/                  # [gitignored] Sibling repo: pnwairfire/cmap-react
 ```
@@ -53,7 +53,7 @@ cmap-stack/
 | :--- | :--- | :--- | :--- |
 | `cmap-mcp/` | Tracked in `pnwairfire/cmap-stack` | TypeScript, Node.js 22, Express 5, Zod | Read-only MCP server exposing 8 catalog, query, analytics, and health tools over `stdio` and Streamable HTTP. |
 | `DB/` | `pnwairfire/DB` *(gitignored)* | Microsoft SQL Server (`Dockerfile`, SQL scripts, CSVs) | Observation tables, catalog metadata (`tblDatasets`, `tblVariables`), analytics (`tblDataset_Stats`, `tblKeywords`), and AirNow test data (`DB/data/`). |
-| `DBIngest/` | `simonscmap/DBIngest` *(gitignored)* | Python 3.11+ (`uv`, `pyodbc`, `pandas`, `shapely`, `pyshp`, `boto3`) | Database initialization (`init_db.py`) and ingestion (`ingest_airnow.py`, `ingest_hms_fire.py`, `ingest_fire_perimeters.py`, `ingest_hms_smoke.py`) locally or via ECS Fargate Spot (`DBIngest/Dockerfile`). |
+| `DBIngest/` | `pnwairfire/DBIngest` *(gitignored)* | Python 3.11+ (`uv`, `pyodbc`, `pandas`, `shapely`, `pyshp`, `boto3`) | Database initialization (`init_db.py`) and ingestion (`ingest_airnow.py`, `ingest_hms_fire.py`, `ingest_fire_perimeters.py`, `ingest_hms_smoke.py`) locally or via ECS Fargate Spot (`DBIngest/Dockerfile`). |
 | `cmap-node-api/` | `pnwairfire/cmap-node-api` *(gitignored)* | Node.js, Express | JWT authentication, catalog endpoints, spatial/temporal queries, GeoJSON polygon endpoints (`/api/data/polygons/fire-perimeters`, `/api/data/polygons/hms-smoke`), and data exports. |
 | `cmap-react/` | `pnwairfire/cmap-react` *(gitignored)* | React, Redux, Redux-Saga, Material-UI, ArcGIS, Plotly | Interactive web portal for catalog browsing, 3D Globe & 2D SparseMap visualization, fire perimeter / HMS smoke polygon overlays, and downloads. |
 

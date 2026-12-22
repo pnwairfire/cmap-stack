@@ -68,7 +68,7 @@ See [fig3_airnow_coverage.png](../figures/fig3_airnow_coverage.png) for the geog
 
 ## UW CMAP Integration Reference
 
-- **SQL Server Endpoint**: `cmap-db-instance.cx7b6gvf3kxs.us-west-2.rds.amazonaws.com`
+- **SQL Server Endpoint**: `<prod-rds-endpoint>.us-west-2.rds.amazonaws.com` *(provided out-of-band to authorized UW CMAP operators)*
 - **Port**: `1433`
 - **Database**: `Opedia`
 - **Read-Only Login**: `uw_cmap_reader` (`db_datareader` + `EXECUTE` on `dbo`)

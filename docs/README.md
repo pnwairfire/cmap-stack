@@ -26,7 +26,7 @@ Welcome to the `cmap-stack` documentation hub. Documentation is organized using 
 
 ### DevOps and Infrastructure Engineers
 
-1. [Bootstrap AWS Infrastructure](how-to/bootstrap-aws.md) — Provision the S3 state bucket, DynamoDB lock table, GitHub OIDC role, and ECR setup.
+1. [Bootstrap AWS Infrastructure](how-to/bootstrap-aws.md) — Provision the hardened S3 state bucket (native locking), GitHub OIDC role, and ECR setup.
 2. [Deploy Environments](how-to/deploy-environments.md) — Manage `local`, `dev`, and `prod` via Terraform and GitHub Actions.
 3. [Run Ingest Tasks](how-to/run-ingest-tasks.md) — Execute `init_db.py` and `ingest_airnow.py` locally with `uv` or on AWS ECS Fargate Spot.
 4. [AWS Environments Reference](reference/aws-environments.md) and [Environment Costs Reference](reference/environment-costs.md) — Compare `dev` vs. `prod` resources and cost drivers.
@@ -37,7 +37,6 @@ Welcome to the `cmap-stack` documentation hub. Documentation is organized using 
 1. [Ingesting a Custom Dataset Tutorial](tutorials/ingest-custom-dataset.md) — Prepare and ingest your own scientific dataset into CMAP (including AI-assisted workflows).
 2. [Data Model and AirNow Explanation](explanation/data-model-and-airnow.md) — Learn how CMAP organizes observations, dataset metadata, and variables.
 3. [CRESST Section 2.3 Materials](explanation/cresst-section-2-3-materials.md) — Reference materials and AirNow coverage figures.
-4. [CRESST Deliverables Compliance and Verification Report](reports/cresst-deliverables-report.md) — ISO/IEC/IEEE 29148:2018 deliverables compliance report covering Database, Documentation, Infrastructure, Polygon Implementations, and `cmap-mcp` (plus the [Quick Summary](reports/cresst-deliverables-summary.md)).
 
 ---
 
@@ -67,8 +66,3 @@ Welcome to the `cmap-stack` documentation hub. Documentation is organized using 
 - [Data Model and AirNow](explanation/data-model-and-airnow.md) — Observation, catalog (`tblDatasets`, `tblVariables`), and analytics (`tblDataset_Stats`, `tblKeywords`) tables.
 - [CI/CD and IaC Design](explanation/cicd-and-iac.md) — GitHub Actions OIDC authentication and `dev`/`prod` promotion model.
 - [CRESST Section 2.3 Materials](explanation/cresst-section-2-3-materials.md) — CRESST reporting materials and AirNow coverage figure.
-
-### Compliance and Verification Reports (`reports/`)
-
-- [CRESST Deliverables Quick Summary](reports/cresst-deliverables-summary.md) — Concise, plain-English companion summary of accomplishments, test highlights, and defects fixed for Andy Chiodi and Sim Larkin.
-- [CRESST Deliverables Compliance and Verification Report](reports/cresst-deliverables-report.md) — ISO/IEC/IEEE 29148:2018 requirements baseline, RVTM, automated E2E results, and browser user simulation evidence.

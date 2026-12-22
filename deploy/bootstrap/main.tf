@@ -26,6 +26,7 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "state" {
     apply_server_side_encryption_by_default {
       sse_algorithm = "AES256"
     }
+    bucket_key_enabled = true
   }
 }
 
@@ -38,28 +39,47 @@ resource "aws_s3_bucket_public_access_block" "state" {
   restrict_public_buckets = true
 }
 
-# ------------------------------------------------------------------------------
-# 2. DynamoDB Lock Table
-# ------------------------------------------------------------------------------
-resource "aws_dynamodb_table" "locks" {
-  name         = var.lock_table_name
-  billing_mode = "PAY_PER_REQUEST"
-  hash_key     = "LockID"
+resource "aws_s3_bucket_policy" "state" {
+  bucket = aws_s3_bucket.state.id
 
-  attribute {
-    name = "LockID"
-    type = "S"
-  }
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid       = "DenyInsecureTransport"
+        Effect    = "Deny"
+        Principal = "*"
+        Action    = "s3:*"
+        Resource = [
+          aws_s3_bucket.state.arn,
+          "${aws_s3_bucket.state.arn}/*"
+        ]
+        Condition = {
+          Bool = {
+            "aws:SecureTransport" = "false"
+          }
+        }
+      }
+    ]
+  })
+}
 
-  tags = {
-    Name        = var.lock_table_name
-    Environment = "global"
-    Project     = "cmap"
+resource "aws_s3_bucket_lifecycle_configuration" "state" {
+  bucket = aws_s3_bucket.state.id
+
+  rule {
+    id     = "abort-incomplete-multipart-uploads"
+    status = "Enabled"
+    filter {}
+
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 7
+    }
   }
 }
 
 # ------------------------------------------------------------------------------
-# 3. OIDC Identity Provider for GitHub Actions
+# 2. OIDC Identity Provider for GitHub Actions
 # ------------------------------------------------------------------------------
 # We check if an OIDC provider already exists for token.actions.githubusercontent.com.
 # If one doesn't exist, we create it.
@@ -70,7 +90,7 @@ resource "aws_iam_openid_connect_provider" "github" {
 }
 
 # ------------------------------------------------------------------------------
-# 4. IAM Role for GitHub Actions Deployment
+# 3. IAM Role for GitHub Actions Deployment
 # ------------------------------------------------------------------------------
 data "aws_caller_identity" "current" {}
 
@@ -129,17 +149,6 @@ resource "aws_iam_policy" "github_actions_deploy" {
           aws_s3_bucket.state.arn,
           "${aws_s3_bucket.state.arn}/*"
         ]
-      },
-      {
-        Sid    = "TerraformLockAccess"
-        Effect = "Allow"
-        Action = [
-          "dynamodb:DescribeTable",
-          "dynamodb:GetItem",
-          "dynamodb:PutItem",
-          "dynamodb:DeleteItem"
-        ]
-        Resource = aws_dynamodb_table.locks.arn
       },
       {
         Sid    = "WorkloadInfrastructure"

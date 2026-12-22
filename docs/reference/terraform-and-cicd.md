@@ -8,7 +8,7 @@ CMAP infrastructure is managed with **standard Terraform** (`>= 1.15`; `.terrafo
 
 ### One-Time Bootstrap (`deploy/bootstrap/`)
 
-Creates the S3 state bucket (`cmap-terraform-state`), DynamoDB lock table (`cmap-terraform-locks`), GitHub OIDC provider, and IAM role (`cmap-github-actions-deploy-role`).
+Creates the hardened S3 state bucket (`cmap-terraform-state`, with `AES256` + S3 Bucket Keys, `DenyInsecureTransport` policy, multipart upload cleanup, and native S3 lockfiles), GitHub OIDC provider, and IAM role (`cmap-github-actions-deploy-role`).
 
 ```bash
 cd deploy/bootstrap
@@ -36,7 +36,7 @@ terraform destroy -auto-approve
 
 ### AWS `dev` and `prod` Environments (`deploy/environments/<env>/`)
 
-Remote state is stored in S3 (`cmap-terraform-state`, keys `environments/dev/terraform.tfstate` and `environments/prod/terraform.tfstate`) with DynamoDB locking (`cmap-terraform-locks`).
+Remote state is stored in S3 (`cmap-terraform-state`, keys `environments/dev/terraform.tfstate` and `environments/prod/terraform.tfstate`) with server-side encryption (`encrypt = true`) and native S3 state locking (`use_lockfile = true`).
 
 ```bash
 cd deploy/environments/dev   # or deploy/environments/prod
@@ -72,7 +72,6 @@ terraform -chdir=deploy/modules/compute test
 | `github_org_id` | `string` | `"11236785"` | Immutable GitHub organization ID for OIDC subject claim. |
 | `github_repo` | `string` | `"cmap-stack"` | GitHub repository name for OIDC subject claim. |
 | `github_repo_id` | `string` | `"1263170154"` | Immutable GitHub repository ID for OIDC subject claim. |
-| `lock_table_name` | `string` | `"cmap-terraform-locks"` | DynamoDB state lock table name. |
 | `state_bucket_name` | `string` | `"cmap-terraform-state"` | S3 state bucket name. |
 
 | Output | Description |
