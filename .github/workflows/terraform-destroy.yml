@@ -1,9 +1,10 @@
 name: Terraform Destroy
 
 on:
-  schedule:
-    # Check dev stack age daily at 07:00 UTC (23:00 PST / 00:00 PDT) and auto-destroy once >= 5 days old
-    - cron: "0 7 * * *"
+  # Temporarily disabled so dev stays live during CRESST report review.
+  # Re-enable to resume daily 07:00 UTC checks (auto-destroy once dev is >= 5 days old):
+  # schedule:
+  #   - cron: "0 7 * * *"
   workflow_dispatch:
     inputs:
       environment:
