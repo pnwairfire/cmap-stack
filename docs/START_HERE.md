@@ -2,7 +2,7 @@
 
 **This is a step-by-step guide for research groups who want to make their data easy for other people to find, map, and use.**
 
-Most research data sits in files that only a few people know how to find or read. This guide shows you how to put yours on a website where it can be searched, seen on a map, and downloaded. AI tools can use it too.
+Most research data sits in files that only a few people know how to find or read. This guide shows you how to load yours into a shared database that can be searched, mapped, and downloaded through CMAP—and queried by AI tools too.
 
 You don't need a technical background to read this page. It explains the idea, the steps, and the help you will need. Each step links to detailed instructions for when you are ready.
 
@@ -24,7 +24,7 @@ This guide explains how to do the same with your data, whether you study forests
 
 ## What do you end up with?
 
-- **A website** where people can search your data by keyword, map it, chart it, and download it, with no programming.
+- **A web interface** where people can search your data by keyword, map it, chart it, and download it with no programming—running locally on your computer while you build it, optionally on a temporary preview site in AWS, and on the main CMAP website once linked in Step 5.
 - **Data in a common format.**
 - **Answers from AI tools that come from your data**, instead of only from what the AI learned in training.
 - **Control.** Your group runs its own copy and decides what goes in it.
@@ -47,7 +47,7 @@ You can do steps 1 through 3 on one computer without paying for any hosting. You
 
 Set up a practice copy on your own computer, using our air quality data. You will see the finished website working and get a clear idea of what you are building.
 
-**To let AI tools use your data,** turn on the MCP server when you start your copy. It is one setting (`--profile mcp` locally with Docker Compose, or `enable_mcp_server = true` in AWS). Any point or gridded dataset registered in your copy, now or later, is then available to AI tools such as Claude. They can read it but cannot change it. *(Polygon datasets appear in the catalog listing; dedicated AI tools for querying polygon shapes are planned for a future update.)*
+**To let AI tools use your data,** turn on the MCP server when you start your copy. It is one setting (`--profile mcp` locally with Docker Compose, or `enable_mcp_server = true` in AWS). Any point or gridded dataset registered in your copy, now or later, is then available to AI tools that support MCP (such as Gemini/Antigravity, Claude, or Cursor). They can read it but cannot change it. *(Polygon datasets appear in the catalog listing; dedicated AI tools for querying polygon shapes are planned for a future update.)*
 
 **Instructions:**
 - [Setting up a practice copy](tutorials/local-quickstart.md)
@@ -57,7 +57,7 @@ Set up a practice copy on your own computer, using our air quality data. You wil
 
 Gather your files and decide what you want to share. Each measurement needs a time, a location, and units. You will also write a short description, say where the data came from, and choose some keywords so people can find it.
 
-This step needs the person who knows the data best. It takes very little programming.
+This step needs the person who knows the data best. No programming is needed yet—just a clear understanding of your files.
 
 **Instructions:** [Preparing and loading your own data](tutorials/ingest-custom-dataset.md)
 
@@ -74,9 +74,9 @@ Move your data from your files into the database behind the website. When this i
 
 ### Step 4. Put it online
 
-Up to now, everything has been on one computer. To let other people use it, you move it to a cloud service, which is a company that rents out computers over the internet. We use Amazon Web Services (AWS), and our setup files are included. They contain our names and settings, so you will need to replace those with your own.
+Up to now, everything has been on one computer. To make your data reachable online, you move the database and AI connection to a cloud service, which is a company that rents out computers over the internet. We use Amazon Web Services (AWS), and our setup files are included. Our production setup turns the web portal off (`enable_web_stack = false`) to save money so people browse your data through the main CMAP site once linked in Step 5; an optional temporary `dev` web preview site is also included for testing. The setup files contain our names and settings, so you will need to replace those with your own.
 
-This step needs someone who has used AWS before. It also has a monthly cost, so look at that first.
+This step needs someone with cloud infrastructure experience—specifically **AWS, Terraform, Docker, and GitHub Actions**—along with administrator access to your AWS account and GitHub repository. Once that one-time setup is done, routine updates run automatically. Cloud hosting also has a monthly cost, so look at that first.
 
 **Instructions:**
 - [What it costs and what AWS resources it uses](reference/infrastructure.md#estimated-costs)
@@ -97,10 +97,10 @@ One person may be able to do more than one of these jobs.
 | Who | What they do | Steps |
 | :--- | :--- | :--- |
 | **Someone who knows the data** | Decides what to share, describes it, and checks that it looks right | 1, 2, 3 |
-| **Someone with SQL and Python experience** | Loads the data and solves the problems that come up | 1, 3 |
-| **Someone who has used AWS** | Puts it online and keeps it running | 4, 5 |
+| **Someone with Python, SQL, and Docker experience** | Sets up the local copy, loads the data, and solves the problems that come up | 1, 3 |
+| **Someone with AWS, Terraform, Docker, and GitHub admin experience** | Sets up cloud hosting, deploys the database and MCP server, and helps link to the main CMAP site | 4, 5 |
 
-If you can only find help for one step, make it step 3.
+If you are only running a copy on your own computer, Step 3 is where you will need technical help most. If you plan to put it online, you will also need cloud infrastructure help for Step 4.
 
 ---
 

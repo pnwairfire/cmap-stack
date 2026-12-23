@@ -23,8 +23,10 @@ flowchart LR
 
 | Data Category | Variables | Spatial Coverage | Spatial Resolution | Temporal Coverage | Temporal Resolution | Volume / Scale | Source(s) |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| Surface air quality | `pm25` (`UG/M3`, Ambient PM2.5 Concentration) | North America (`17.26° N` to `70.13° N`, `-161.79° W` to `-60.17° W`) | 2,020 point monitoring stations (irregular) | `2022-01-01` to `2026-01-02` (UTC) | Hourly | 42,086,015 observations (`dbo.tblAirNow`) | US EPA AirNow / USFS AirFire |
-| Satellite active fire detections | `frp` (`MW`, Fire Radiative Power), `satellite`, `method`, `ecosystem` | North America & Western Hemisphere HMS coverage | Point detections (MODIS / VIIRS / GOES / AVHRR) | `2022-01-01` to `2026-01-01` (UTC) | Sub-daily / per-overpass | 28,188,616 detections (`dbo.tblHMS_Fire_Points`; `11,912 MB` total `Opedia` DB) | NOAA NESDIS HMS / USFS AirFire |
+| Surface air quality | `pm25` (`UG/M3`, Ambient PM2.5 Concentration) | North America (`17.26° N` to `70.13° N`, `-161.79° W` to `-60.17° W`) | 2,020 point monitoring stations (irregular) | `2022-01-01` to `2026-01-02` (UTC) | Hourly | 42,086,015 observations (`dbo.tblAirNow`, `Dataset_ID=1`, `Visualize=1`) | US EPA AirNow / USFS AirFire |
+| Satellite active fire detections | `frp` (`MW`, Fire Radiative Power), `satellite`, `method`, `ecosystem` | North America & Western Hemisphere HMS coverage | Point detections (MODIS / VIIRS / GOES / AVHRR) | `2022-01-01` to `2026-01-01` (UTC) | Sub-daily / per-overpass | 28,188,616 detections (`dbo.tblHMS_Fire_Points`, `Dataset_ID=2`, `Visualize=1`) | NOAA NESDIS HMS / USFS AirFire |
+| Wildfire perimeter progressions | GeoJSON polygons, `incident_id`, `perimeter_id`, `incident_name`, `acres`, `state`, `source` | Pacific Northwest (`2023–2026` AirFire progression archive) | Simplified polygons (4-decimal coords, `0.001°` tolerance) | `2023-06-08` to `2026-12-22` (UTC) | Per perimeter update (up to 60 snapshots/fire) | 5,109 snapshots for 1,661 unique fires (473 multi-snapshot; `dbo.tblFire_Perimeters`, `Dataset_ID=3`, `Visualize=0`) | NIFC (via AirFire cleaned progression archive) |
+| Smoke plumes | Qualitative `Light`, `Medium`, `Heavy` density polygons, `satellite`, `start_time`, `end_time` | North America (NOAA HMS coverage) | Simplified polygons (visual GOES classification) | `2022-01-01` to `2025-12-31` (UTC) | Sub-daily (variable polygons/day) | 78,988 polygons (`49,776` Light, `19,630` Medium, `9,582` Heavy; `dbo.tblHMS_Smoke_Plumes`, `Dataset_ID=4`, `Visualize=0`; `16,840.0 MB` total `Opedia` DB) | NOAA NESDIS HMS / USFS AirFire |
 
 ---
 
@@ -83,6 +85,6 @@ See [fig3_airnow_coverage.png](../figures/fig3_airnow_coverage.png) for the geog
 ## Infrastructure Cost Summary (`prod`, `us-west-2`)
 
 - **RDS SQL Server Web (`db.t3.medium`, Single-AZ, License Included)**: `~$121.18/mo` (`$0.1660/hr`, upgraded from `sqlserver-ex` at `~$64.24/mo` to lift the 10 GB per-database cap for full 2022–2025 AirNow + HMS fire holdings).
-- **Storage (`gp3`, 20–100 GB autoscale)** & **30-day Backups**: `~$2.30–$11.50/mo` (`$0.115/GB-mo`).
+- **Storage (`gp3`, 30 GB allocated / 100 GB autoscale)** & **30-day Backups**: `~$3.45–$11.50/mo` (`$0.115/GB-mo`; current `Opedia` DB is `16,840.0 MB`, including the AirNow preview covering index and both polygon tables).
 - **Ingestion (`cmap-ingest` on ECS Fargate Spot + S3 Staging)**: On-demand only (~pennies per batch run; `~$58/mo` in fixed Interface VPC Endpoint charges eliminated by running batch tasks in public subnets).
 - **Guardrail**: `$150/mo` forecasted AWS Budget alert (`aws_budgets_budget.prod_monthly`).
