@@ -479,12 +479,14 @@ resource "aws_iam_role_policy_attachment" "ecs_task_efs" {
 }
 
 resource "aws_ecs_service" "db" {
-  count           = var.environment == "prod" ? 0 : 1
-  name            = "cmap-db-service"
-  cluster         = aws_ecs_cluster.cmap.id
-  task_definition = aws_ecs_task_definition.db[0].arn
-  desired_count   = 1
-  launch_type     = "FARGATE"
+  count                              = var.environment == "prod" ? 0 : 1
+  name                               = "cmap-db-service"
+  cluster                            = aws_ecs_cluster.cmap.id
+  task_definition                    = aws_ecs_task_definition.db[0].arn
+  desired_count                      = 1
+  launch_type                        = "FARGATE"
+  deployment_minimum_healthy_percent = 0
+  deployment_maximum_percent         = 100
 
   network_configuration {
     security_groups  = [var.ecs_sg_id]
