@@ -49,7 +49,9 @@ Set up a practice copy on your own computer, using our air quality data. You wil
 
 **To let AI tools use your data,** turn on the MCP server when you start your copy. It is one setting (`--profile mcp` locally with Docker Compose, or `enable_mcp_server = true` in AWS). Any point or gridded dataset registered in your copy, now or later, is then available to AI tools such as Claude. They can read it but cannot change it. *(Polygon datasets appear in the catalog listing; dedicated AI tools for querying polygon shapes are planned for a future update.)*
 
-**Instructions:** [Setting up a practice copy](tutorials/local-quickstart.md)
+**Instructions:**
+- [Setting up a practice copy](tutorials/local-quickstart.md)
+- [Connecting AI tools with the MCP server](how-to/use-mcp-server.md)
 
 ### Step 2. Get your data ready
 
@@ -67,7 +69,7 @@ Move your data from your files into the database behind the website. When this i
 
 **Instructions:**
 - [Preparing and loading your own data](tutorials/ingest-custom-dataset.md) *(for point and tabular datasets)*
-- [How the data needs to be organized](explanation/data-model-and-airnow.md) *(including [polygon overlay tables](explanation/data-model-and-airnow.md#5-polygon-overlay-tables-tblfire_perimeters--tblhms_smoke_plumes))*
+- [How the data needs to be organized](explanation/data-model-and-airnow.md) *(including [polygon overlay tables](explanation/data-model-and-airnow.md#polygon-overlay-tables))*
 - [How we load our own data](how-to/run-ingest-tasks.md), as an example
 
 ### Step 4. Put it online
@@ -77,9 +79,8 @@ Up to now, everything has been on one computer. To let other people use it, you 
 This step needs someone who has used AWS before. It also has a monthly cost, so look at that first.
 
 **Instructions:**
-- [What it costs](reference/environment-costs.md)
-- [Setting up an AWS account](how-to/bootstrap-aws.md)
-- [Putting your copy online](how-to/deploy-environments.md)
+- [What it costs and what AWS resources it uses](reference/infrastructure.md#estimated-costs)
+- [Setting up an AWS account and putting your copy online](how-to/deploy-to-aws.md)
 
 ### Step 5. Connect it to the main CMAP site
 

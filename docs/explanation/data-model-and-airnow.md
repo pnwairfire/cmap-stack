@@ -1,111 +1,53 @@
 # CMAP Data Model and AirNow Integration
 
-This document explains how the CMAP (Collaborative Marine Atlas Project) SQL Server database (`Opedia`) organizes observation, catalog, and analytics tables, and how wide-format AirNow / AirMonitor surface air quality data is transformed to fit that model.
+CMAP organizes every dataset in SQL Server (`Opedia`) across three layers: observation tables, catalog metadata tables, and precomputed analytics tables. AirFire adds a fourth pattern—polygon overlay tables—for wildfire perimeters and smoke plumes.
 
----
+## Three-Tier Observation Schema
 
-## 1. CMAP Three-Tier Database Structure
+1. **Observation tables** (e.g., `tblAirNow`, `tblHMS_Fire_Points`) store measurements in tidy long format—one row per measurement at a point in space and time—with four required coordinates and a unique index on `(time, lat, lon, depth)`:
 
-CMAP structures every dataset in SQL Server around three coordinated layers:
+```sql
+[time] datetime NOT NULL,
+[lat] float NOT NULL,
+[lon] float NOT NULL,
+[depth] float NOT NULL,
+[deviceDeploymentID] nvarchar(100) NOT NULL, -- optional station tag
+[pm25] float NULL
+```
 
-1. **Observation Tables** (for example, `tblSeaFlow`, `tblArgoCore_REP`, `tblAirNow`, `tblAirNow_2025`, or `tblHMS_Fire_Points`):
-   - Store the actual measurements in a **long (tidy) relational layout**.
-   - Every observation row pairs four mandatory coordinate dimensions—`time` (`datetime`), `lat` (`float`), `lon` (`float`), and `depth` (`float`)—with one or more measured variable columns (such as `pm25`) and optional site/device identifiers.
-   - Indexed uniquely on `(time, lat, lon, depth)` for fast spatial and temporal slicing:
-     ```sql
-     [time] datetime NOT NULL,
-     [lat] float NOT NULL,
-     [lon] float NOT NULL,
-     [depth] float NOT NULL,
-     [variable_name] float NULL
-     -- optional site/device tags
-     ```
+2. **Metadata catalog tables** (`tblDatasets`, `tblVariables`, and lookup tables) register each table so the API, portal, and MCP server can discover it. `tblVariables` maps each column (`Short_Name`) to units, coverage bounds, the `Visualize` flag, and lookup IDs (`tblTemporal_Resolutions`, `tblSpatial_Resolutions`, `tblSensors`, `tblMakes`, `tblProcess_Levels`, `tblStudy_Domains`).
+3. **Analytics and discovery tables** (`tblDataset_Stats`, `tblKeywords`, `tblDataset_Regions`) hold precomputed `JSON_stats` bounds/quantiles, search keywords, and geographic region mappings so the web UI validates queries without scanning millions of rows.
 
-2. **Metadata Catalog Tables** (`tblDatasets`, `tblVariables`, and lookup tables):
-   - **`tblDatasets`**: Core registry of datasets (dataset name, long name, source, distributor, description, climatology status).
-   - **`tblVariables`**: Variable catalog mapping SQL column short names (`Short_Name`) to descriptions, units, spatial/temporal coverage bounds (`Lat_Coverage_Begin`/`End`, `Temporal_Coverage_Begin`/`End`), the `Visualize` flag, and foreign keys referencing normalized lookup tables:
-     - `Temporal_Res_ID` (`tblTemporal_Resolutions`, e.g., Hourly, Monthly)
-     - `Spatial_Res_ID` (`tblSpatial_Resolutions`, e.g., Regular, Irregular)
-     - `Sensor_ID` (`tblSensors`, e.g., In-Situ, Satellite)
-     - `Make_ID` (`tblMakes`, e.g., Observation, Model)
-     - `Process_ID` (`tblProcess_Levels`)
-     - `Study_Domain_ID` (`tblStudy_Domains`, e.g., Atmosphere, Oceanography)
+## Transforming AirNow (`AirMonitor`) to CMAP
 
-3. **Analytics and Discovery Tables** (`tblDataset_Stats`, `tblKeywords`, `tblDataset_Regions`):
-   - **`tblDataset_Stats`**: Stores a precomputed `JSON_stats` payload containing temporal/spatial bounds and distribution quantiles (`count`, `mean`, `std`, `min`, `25%`, `50%`, `75%`, `max`) for every dataset and variable.
-   - **`tblKeywords`**: Maps `var_ID` records to searchable keywords (for example, `"PM2.5"`, `"air quality"`, `"pollution"`, `"EPA"`).
-   - **`tblDataset_Regions` / `tblRegions`**: Associates datasets with geographic regions so regional catalog filters return matching datasets.
+AirNow files from USFS AirFire (`airnow_data_<YEAR>.csv` and `airnow_meta_<YEAR>.csv`) arrive in wide format—rows are timestamps, columns are station IDs (`deviceDeploymentID`), and coordinates live in a separate metadata file with elevation (positive upward) instead of depth.
 
----
+`DBIngest/ingest_airnow.py` aligns them to CMAP in five steps:
+1. Creates `dbo.tblAirNow` and its unique index `IX_tblAirNow_time_lat_lon_depth` if missing.
+2. Melts the wide matrix into `(time, deviceDeploymentID, pm25)` rows and drops `NaN` values.
+3. Joins `lat` and `lon` from `airnow_meta_<YEAR>`, sets `depth = 0.0` on every row, and deduplicates co-located stations sharing the same `(time, lat, lon, depth)` so the unique index holds. *(Across 2022–2025, deduplication reduces `2,025` raw metadata station IDs to `2,020` distinct stations in `dbo.tblAirNow`.)*
+4. Bulk-inserts with `pyodbc` `fast_executemany` in batches.
+5. Computes `JSON_stats` and upserts `tblDatasets`, `tblVariables`, `tblDataset_Stats`, `tblKeywords`, and `tblDataset_Regions`.
 
-## 2. Schema Comparison: CMAP vs. AirMonitor (AirNow)
+## Conditions Required for Web Portal Plotting
 
-AirNow sample files (`airnow_data_2025.csv` and `airnow_meta_2025.csv`) follow the USFS AirFire `AirMonitor` format, which differs structurally from CMAP's relational schema:
+For `cmap-node-api` and `cmap-react` to find and plot a scalar dataset, four things must be in place:
 
-| Dimension / Aspect | CMAP Expected Variable Schema | AirMonitor (AirNow) Sample Data |
-| :--- | :--- | :--- |
-| **Data Format Layout** | **Long Format (Tidy Data)**: Each row represents a single observation at one point in space and time. | **Wide Format** (`airnow_data_2025.csv`): Rows are timestamps (`datetime`); columns are station deployment IDs (`deviceDeploymentID`, e.g., `9r01qz2_840MMCA82024`) containing `PM2.5` values. |
-| **Coordinate Dimensions** | Mandates four dimensions in the observation table: `time` (`datetime`), `lat` (`float`), `lon` (`float`), `depth` (`float`). | `datetime` lives in the data file; spatial coordinates (`latitude`, `longitude`, `elevation`) live in a separate metadata file (`airnow_meta_2025.csv`). |
-| **Depth / Elevation** | `depth` (`float`) in meters (positive downwards). | `elevation` (`float`) in meters above sea level (positive upwards). |
-| **Variable Metadata Cataloging** | Normalized registration across `tblDatasets`, `tblVariables`, `tblKeywords`, `tblDataset_Stats`, and ID lookup tables. | Flat-file station attributes (`countyName`, `timezone`, `AQSID`, `AQSMethodCode`, `FEM`, `Temporary`, `Active`) with arbitrary CSV headers. |
+- **`tblVariables.Visualize = 1`:** The catalog API filters plottable variables on `Visualize = 1`.
+- **Complete `tblDataset_Stats.JSON_stats`:** Must include `time.min/max` (ISO-8601), `lat.min/max/count`, `lon.min/max`, `depth.min/max`, and a sub-object per variable with `min`, `max`, `mean`, `std`, `count`, `25%`, `50%`, and `75%`.
+- **Constant `depth = 0.0` for surface datasets:** Recording `depth.min = 0.0` and `depth.max = 0.0` tells `cmap-react` the dataset is surface-only, automatically hiding the ocean depth slider.
+- **Keywords and regions:** Populate `tblKeywords` and `tblDataset_Regions` so text search and region filters return the dataset.
 
-Both formats associate measurements with timestamps and geospatial coordinates, which allows deterministic alignment during ingestion.
+## Polygon Overlay Tables
 
----
+Wildfire perimeters (`dbo.tblFire_Perimeters`, from NIFC WFIGS) and smoke plumes (`dbo.tblHMS_Smoke_Plumes`, from NOAA NESDIS HMS) are vector polygons rather than scalar points. To support them without breaking upstream UW CMAP point/grid clients:
 
-## 3. Ingestion Transformations for Alignment
+- **Schema (`DBIngest/polygon_utils.py`):** Both tables keep Opedia's `(time, lat, lon, depth = 0.0)` columns using the polygon centroid, then add simplified, precision-repaired GeoJSON (`geometry_geojson nvarchar(max)`), bounding-box columns (`min_lat`, `max_lat`, `min_lon`, `max_lon`), `vertex_count`, idempotent unique keys (`perimeter_id`, `plume_id` with `IGNORE_DUP_KEY = ON`), and composite spatial-temporal indexes for viewport queries.
+- **`Visualize = 0` in the catalog:** Both tables register in `tblDatasets`, `tblVariables`, `tblDataset_Stats`, and `tblKeywords` so `EXEC dbo.uspCatalog` finds them, but intentionally set `Visualize = 0` so unmodified UW scalar plotters never try to plot GeoJSON strings.
+- **Dedicated API and dual UI rendering:** `cmap-node-api` serves filtered GeoJSON `FeatureCollection` responses from `GET /api/data/polygons/fire-perimeters` (`mode=latest|all`, `minAcres`, `limit`) and `GET /api/data/polygons/hms-smoke` (`day` or `mode=all`, `densities=Light,Medium,Heavy`, `limit`). `cmap-react` renders both on the 3D ArcGIS Globe (with layer toggles, density filters, and popups) and as synced overlays on 2D Plotly SparseMap charts.
 
-The `DBIngest` pipeline (for example, `DBIngest/ingest_airnow.py` and `DBIngest/insert_airnow_2025.py`) bridges the two formats in five stages:
+## Related Docs
 
-1. **Table and Index Initialization**: Ensures the target observation table (`tblAirNow` / `tblAirNow_2025`) exists with a unique non-clustered index on `(time, lat, lon, depth)`.
-2. **Unpivoting (Melt)**: Melts the wide `airnow_data_2025.csv` matrix so every `(datetime, deviceDeploymentID)` cell becomes a discrete row `(time, lat, lon, depth, deviceDeploymentID, pm25)`, filtering out missing (`NaN`) measurements.
-3. **Geospatial Join and Constant Depth**: Joins `deviceDeploymentID` against `airnow_meta_2025.csv` to attach `lat` and `lon`, and sets `depth = 0.0` for all surface atmospheric observations.
-4. **Batched Loading**: Inserts rows using `pyodbc` `fast_executemany` in chunks of 100,000 rows for high-throughput loading into local or RDS SQL Server.
-5. **Catalog, Stats, and Lookup Registration**: Dynamically resolves foreign key IDs in `tblSensors`, `tblMakes`, `tblTemporal_Resolutions`, `tblSpatial_Resolutions`, and `tblStudy_Domains` (mapping string classifications such as `FEM` and `Temporary` monitors to `In-Situ` and `Atmosphere`), computes `JSON_stats`, and inserts records into `tblDatasets`, `tblVariables`, `tblDataset_Stats`, `tblKeywords`, and `tblDataset_Regions`.
-
----
-
-## 4. Critical Requirements for API and UI Visualization
-
-For `cmap-node-api` and `cmap-react` to discover, validate, and plot an ingested dataset, four database conditions must be satisfied:
-
-### `tblVariables.Visualize` Must Equal `1`
-
-The API catalog controller (`cmap-node-api/controllers/catalog/index.js`) filters plottable variables using `WHERE Visualize = 1`. If `Visualize` is `0` or `NULL`, the `pm25` variable is hidden from the visualization control panel.
-
-### Complete `JSON_stats` in `tblDataset_Stats`
-
-Before enabling the **Visualize** button, the frontend validation layer (`handleValidation.js`) and API stats endpoint (`getDatasetStats.js`) inspect `tblDataset_Stats.JSON_stats`. The JSON payload must contain:
-
-- `time.min` and `time.max` (ISO-8601 timestamp strings)
-- `lat.min`, `lat.max`, and `lat.count`
-- `lon.min` and `lon.max`
-- `depth.min` and `depth.max`
-- A variable sub-object (for example, `"pm25"`) containing `"25%"`, `"50%"`, `"75%"`, `"count"`, `"mean"`, `"std"`, `"min"`, and `"max"`
-
-### Constant Depth (`depth = 0.0`) for Surface Datasets
-
-Because CMAP originated as an oceanographic platform, its UI includes a depth range selector by default. Setting `depth = 0.0` on every observation row and recording `depth.min = 0.0` and `depth.max = 0.0` in `JSON_stats` signals to `cmap-react` that the dataset is **surface-only**, causing the frontend to hide the depth slider automatically.
-
-### Search Keywords and Regional Mapping
-
-- **`tblKeywords`**: Must link `var_ID` to terms such as `"PM2.5"`, `"air quality"`, `"pollution"`, and `"EPA"` so catalog text searches return the dataset.
-- **`tblDataset_Regions`**: Must link the dataset to an entry in `tblRegions` (such as `Global` or `North America`) so regional filters include it.
-
----
-
-## 5. Polygon Overlay Tables (`tblFire_Perimeters` & `tblHMS_Smoke_Plumes`)
-
-Wildfire perimeters (NIFC WFIGS) and smoke plumes (NOAA NESDIS HMS) are vector polygons rather than scalar point observations. To support them alongside AirNow PM2.5 without breaking existing UW CMAP point/grid clients:
-
-- **Opedia-Compatible Schema (`DBIngest/polygon_utils.py`)**: Both `dbo.tblFire_Perimeters` and `dbo.tblHMS_Smoke_Plumes` preserve Opedia's core coordinate columns (`time`, `lat`, `lon`, `depth DEFAULT 0.0` using the polygon centroid) alongside simplified, coordinate-rounded GeoJSON (`geometry_geojson nvarchar(max)`), explicit bounding-box columns (`min_lat`, `max_lat`, `min_lon`, `max_lon`), `vertex_count`, `IGNORE_DUP_KEY = ON` unique keys (`perimeter_id`, `plume_id`) for idempotent batch loads, and composite `(time, [density,] min_lat, max_lat, min_lon, max_lon)` indexes for viewport overlap queries.
-- **Catalog Registration with `Visualize = 0`**: Both datasets are registered in `tblDatasets`, `tblVariables`, `tblDataset_Stats`, and `tblKeywords` so they are discoverable in `EXEC dbo.uspCatalog`, but set **`tblVariables.Visualize = 0`** deliberately. This prevents legacy point/grid plotting code in upstream UW CMAP from attempting scalar scatter/heatmap queries against GeoJSON strings.
-- **Dedicated GeoJSON API & Dual-Renderer UI**: `cmap-node-api` serves parameterized bounding-box and time-windowed GeoJSON `FeatureCollection` responses from `GET /api/data/polygons/fire-perimeters` (supporting `mode=latest|all`, `minAcres`, `limit`) and `GET /api/data/polygons/hms-smoke` (supporting `day` or `mode=all`, `densities=Light,Medium,Heavy`, `limit`). `cmap-react` renders both layers synchronously on the 3D ArcGIS Globe (with interactive popups and smoke density filters) and on the 2D Plotly SparseMap.
-
----
-
-## Related Documentation
-
-- [Ingesting a Custom Dataset Tutorial](../tutorials/ingest-custom-dataset.md) — Step-by-step guide for preparing and ingesting new datasets.
-- [Run Ingest Tasks How-To](../how-to/run-ingest-tasks.md) — Running `init_db.py` and `ingest_airnow.py` locally or on AWS ECS.
-- [CRESST Section 2.3 Materials](cresst-section-2-3-materials.md) — Production AirNow data holdings (`42,086,015` observations across `2,020` stations).
+- [Ingesting a Custom Dataset](../tutorials/ingest-custom-dataset.md)
+- [Run Ingest Tasks](../how-to/run-ingest-tasks.md)
+- [CRESST Section 2.2 & 2.3 Materials](../cresst/cresst-section-2-3-materials.md)

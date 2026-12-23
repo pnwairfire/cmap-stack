@@ -1,133 +1,92 @@
-# System Architecture
+# System Architecture and CI/CD
 
-This document explains why `cmap-stack` is structured as a multi-repo orchestrator, how responsibilities are separated across its four sibling components, and how the local Docker topology maps to the AWS `dev` and `prod` environments.
+`cmap-stack` coordinates four independent sibling repositories (`DB`, `DBIngest`, `cmap-node-api`, `cmap-react`) alongside an in-repo read-only MCP server (`cmap-mcp/`). Keeping the upstream CMAP forks separate lets each component track upstream `simonscmap` changes on its own schedule while `cmap-stack` owns Docker Compose wiring, Terraform infrastructure, CI/CD workflows, and documentation.
 
----
+## Separation of Concerns
 
-## 1. The Multi-Repo Orchestrator Pattern
+CMAP splits batch ingestion from interactive serving:
 
-`cmap-stack` acts as an **orchestrator repository** that links four independent sibling repositories—cloned as gitignored subdirectories at the repository root—and directly hosts the read-only `cmap-mcp/` server into a unified local and cloud platform:
+1. **Batch ingestion (`DBIngest`)** runs out of band—locally via `uv` or on AWS as on-demand ECS `FARGATE_SPOT` tasks. It transforms wide CSVs and federal GeoJSON/shapefiles into CMAP's schema, builds summary statistics (`JSON_stats`), and updates catalog tables.
+2. **SQL Server (`Opedia`)** stores observation tables, polygon overlay tables, and precomputed catalog/analytics tables so the API can validate plot bounds without scanning tens of millions of rows.
+3. **API and MCP serving (`cmap-node-api`, `cmap-mcp`)** handle interactive queries. The REST API serves the web portal (including `/api/data/polygons/*`); the MCP server exposes eight read-only tools for AI clients.
+4. **Web portal (`cmap-react`)** renders 3D ArcGIS Globe and 2D Plotly SparseMap visualizations and adapts controls—such as hiding depth sliders for surface datasets—from catalog metadata.
 
-| Component | Directory | Upstream / Tracking | Responsibility |
-| :--- | :--- | :--- | :--- |
-| **MCP Server** | `cmap-mcp/` | Tracked in `pnwairfire/cmap-stack` | TypeScript/Node 22 read-only Model Context Protocol server exposing 8 CMAP catalog, query, analytics, and health tools over `stdio` and Streamable HTTP. |
-| **Database** | `DB/` | `pnwairfire/DB` *(gitignored)* | Microsoft SQL Server schema, observation tables, polygon overlay tables, metadata catalogs, analytics tables, and sample AirNow CSVs. |
-| **Ingestion** | `DBIngest/` | `pnwairfire/DBIngest` *(gitignored)* | Python (`uv`, `pyodbc`, `pandas`, `shapely`, `pyshp`, `boto3`) batch pipelines that transform AirNow, HMS fire/smoke, and WFIGS perimeter datasets and load them into MSSQL. |
-| **Backend API** | `cmap-node-api/` | `pnwairfire/cmap-node-api` *(gitignored)* | Node.js/Express REST API for JWT authentication, catalog search, spatial/temporal queries, GeoJSON polygon overlay endpoints (`/api/data/polygons/*`), and data exports. |
-| **Frontend Portal** | `cmap-react/` | `pnwairfire/cmap-react` *(gitignored)* | React/Redux/Material-UI web portal for dataset discovery, interactive 3D ArcGIS Globe & 2D Plotly SparseMap plotting, and polygon overlays. |
+## Local and AWS Topologies
 
-### Why Separate Repositories?
+### Local Development (`docker-compose.yml`)
 
-- **Independent Lifecycles**: The SQL Server schema (`DB/`), Python ingestion tooling (`DBIngest/`), Node.js API (`cmap-node-api/`), and React frontend (`cmap-react/`) evolve on different schedules and have distinct language toolchains (`mssql`, `uv`/Python, Node.js).
-- **Upstream Alignment**: `pnwairfire/DBIngest` forks and tracks upstream `simonscmap/DBIngest` conventions, while `cmap-stack` encapsulates AirFire-specific container wiring (`docker-compose.yml`), Terraform infrastructure (`deploy/`), and GitHub Actions automation (`.github/workflows/`).
-- **Single Entry Point for Operations**: Operators and developers only need one repository (`cmap-stack`) to stand up the full local stack or deploy AWS infrastructure.
-
----
-
-## 2. Separation of Concerns: Data, Ingestion, API, and UI
-
-CMAP separates **batch data ingestion** from **interactive query serving**:
-
-1. **Out-of-Band Ingestion (`DBIngest`)**: Raw atmospheric and oceanographic files (such as wide-format AirNow hourly CSVs) are never parsed by the web API on the fly. `DBIngest` runs as a standalone batch process—either locally via `uv` or on AWS as an on-demand ECS `FARGATE_SPOT` task—to unpivot measurements, populate metadata catalogs, and precompute summary statistics (`JSON_stats`).
-2. **Relational Storage (`DB`)**: SQL Server (`Opedia` database) stores both high-volume observation rows and precomputed catalog/analytics tables so the API can validate plot bounds without scanning millions of observation rows first.
-3. **Stateless API Tier (`cmap-node-api`)**: Queries catalog tables (`tblDatasets`, `tblVariables`, `tblDataset_Stats`) to power search and validation, then executes targeted spatial/temporal queries against observation tables.
-4. **Browser Client (`cmap-react`)**: Consumes the API over HTTP/HTTPS, renders map and time-series visualizations, and adapts UI controls (such as hiding depth sliders for surface datasets) based on metadata returned by the API.
-
----
-
-## 3. Local vs. AWS Topologies
-
-CMAP runs across three operational topologies—**Local**, **AWS `dev`**, and **AWS `prod`**—using the same core components configured for different scales and consumers.
-
-### Local Topology (`docker-compose.yml` and `deploy/local/`)
-
-In local development, all serving containers run on a single Docker bridge network (`cmap_network`) on the developer's workstation. `DBIngest` connects from the host Python environment (or as a one-off `cmap_ingest` container in `deploy/local/`) to `localhost:1433` (or `db:1433` inside the Docker network). Enabling Compose `--profile mcp` also launches `cmap_mcp` on port `3001` against `db:1433`.
+All serving containers run on a single Docker bridge network (`cmap_network`). `DBIngest` runs from the host Python environment against `localhost:1433`, and `--profile mcp` adds `cmap_mcp` on port `3001`.
 
 ```mermaid
 flowchart LR
-    subgraph Host["Developer Workstation"]
-        PY["DBIngest (uv run python)"]
-        Browser["Web Browser"]
-        AI["MCP / AI Client"]
-    end
-
-    subgraph DockerNet["Docker Bridge Network (cmap_network)"]
-        UI["cmap_react_app (:3000 -> :80)"]
-        API["cmap_node_api (:8080)"]
-        MCP["cmap_mcp (:3001, --profile mcp)"]
-        DB[("cmap_mssql (:1433)<br/>Volume: mssql_data")]
-    end
-
-    Browser -->|"http://localhost:3000"| UI
-    UI -->|"http://localhost:8080"| API
-    AI -->|"http://localhost:3001/mcp"| MCP
-    API -->|"db:1433"| DB
-    MCP -->|"db:1433"| DB
-    PY -->|"localhost:1433"| DB
+    Browser[Web Browser] -->|:3000| UI[cmap-react]
+    UI -->|:8080| API[cmap-node-api]
+    AI[AI / MCP Client] -->|:3001/mcp| MCP[cmap-mcp]
+    Ingest[DBIngest via uv] -->|:1433| DB[(SQL Server Opedia)]
+    API -->|db:1433| DB
+    MCP -->|db:1433| DB
 ```
 
-### AWS `dev` Topology (`deploy/environments/dev/`)
+### AWS Development (`deploy/environments/dev/`)
 
-The `dev` environment mirrors the local full-stack layout in `us-west-2` by sharing `prod`'s `cmap-vpc` (`10.0.0.0/16`) and public subnets via `terraform_remote_state.prod` (single-VPC consolidation). A public Application Load Balancer (`cmap-dev-alb`) routes `/api/*` requests to `cmap-api-service` (`8080`) and all other traffic to `cmap-frontend-service` (`80`). Containerized SQL Server (`cmap-db-service`) persists `/var/opt/mssql` on an encrypted EFS file system (`cmap-dev-mssql-efs`) and registers `db.cmap.local` via AWS Cloud Map private DNS.
+`dev` runs the full web stack (`db`, `api`, `frontend`) behind an HTTPS ALB at `https://cmap.dev.airfire.org`. Instead of provisioning a second VPC, `dev` reads `prod`'s remote state (`terraform_remote_state.prod`) and launches into `prod`'s public subnets. SQL Server runs in a Fargate container backed by encrypted EFS (`cmap-dev-mssql-efs`) and registers as `db.cmap.local` via AWS Cloud Map.
 
 ```mermaid
 flowchart LR
-    User["Developer / Tester"] --> ALB["Public ALB (cmap-dev-alb :80)"]
+    User[Browser] -->|HTTPS cmap.dev.airfire.org| ALB[cmap-dev-alb]
 
-    subgraph VPC_Dev["Shared cmap-vpc (10.0.0.0/16 - Public Subnets)"]
-        ALB -->|"/*"| FE["ECS Fargate<br/>cmap-frontend-service (:80)"]
-        ALB -->|"/api/*"| API["ECS Fargate<br/>cmap-api-service (:8080)"]
-        API -->|"db.cmap.local:1433"| DB["ECS Fargate<br/>cmap-db-service (:1433)"]
-        Ingest["On-Demand ECS Fargate Spot<br/>cmap-ingest-dev"] -->|"db.cmap.local:1433"| DB
-        DB --- EFS[("Encrypted EFS<br/>cmap-dev-mssql-efs")]
+    subgraph SharedVPC["Shared prod VPC (cmap-vpc, public subnets)"]
+        ALB -->|/*| FE[cmap-frontend-service]
+        ALB -->|/api/*| API[cmap-api-service]
+        API -->|db.cmap.local:1433| DB[cmap-db-service]
+        Ingest[cmap-ingest-dev Spot] -->|db.cmap.local:1433| DB
+        DB --- EFS[(Encrypted EFS)]
     end
 ```
 
-### AWS `prod` Topology (`deploy/environments/prod/` — Fire & Smoke Data Node + MCP Server)
+### AWS Production (`deploy/environments/prod/`)
 
-Production intentionally sets `enable_web_stack = false` and `enable_alb = false`, while enabling `enable_mcp_server = true` by default. Rather than hosting a duplicate public CMAP web portal, the AirFire AWS `prod` account operates as a **dedicated Fire and Smoke Data Node** integrated with the University of Washington (UW) CMAP platform and AI/LLM MCP clients:
-
-- **Managed Database**: Amazon RDS for SQL Server Web (`cmap-db-instance`, `sqlserver-web` `15.00.4073.23.v1`, `db.t3.medium`, `20–100` GB `gp3` autoscale) replaces the containerized MSSQL task, lifting the 10 GB Express per-database limit while providing automated 30-day backups, deletion protection, KMS encryption (`alias/cmap-prod-rds`), enforced TLS (`rds.force_ssl = 1`), and CloudWatch/SNS alerting.
-- **On-Demand Ingestion & S3 Staging**: `cmap-ingest` tasks run on ECS `FARGATE_SPOT` in `public_subnets` with `assignPublicIp = ENABLED`, streaming staged datasets from `cmap-prod-ingest-*` (S3) and public federal archives without fixed hourly NAT Gateway charges.
-- **Read-Only MCP Server (`cmap.mcp.airfire.org`)**: When `enable_mcp_server = true`, `cmap-mcp-service` runs on ECS `FARGATE_SPOT` behind HTTPS `cmap-mcp-alb` (`ELBSecurityPolicy-TLS13-1-2-2021-06`, Route 53 `mcp.airfire.org` + Cloudflare NS delegation + ACM TLS), reading RDS via `uw_cmap_reader` over verified TLS.
-- **External Consumption**: The UW CMAP `cmap-node-api` connects directly to the RDS endpoint over TLS (`:1433`) using the read-only `uw_cmap_reader` login, restricted at the network layer by `uw_allowed_cidrs` in `cmap-db-sg`.
+Production intentionally sets `enable_web_stack = false` so AirFire runs as a backend Fire and Smoke Data Node linked to UW's main CMAP portal, plus a hosted read-only MCP endpoint at `https://cmap.mcp.airfire.org/mcp`.
 
 ```mermaid
 flowchart LR
-    subgraph ProdVPC["AWS prod VPC (cmap-vpc 10.0.0.0/16, us-west-2)"]
-        S3[("S3 Staging<br/>cmap-prod-ingest-*")]
-        Ingest["On-Demand ECS Fargate Spot<br/>cmap-ingest"]
-        MCP_ALB["HTTPS ALB<br/>cmap-mcp-alb (:443)"]
-        MCP_SVC["ECS Fargate Spot<br/>cmap-mcp-service (:3001)"]
-        RDS[("Amazon RDS SQL Server Web<br/>cmap-db-instance (:1433)<br/>KMS + rds.force_ssl=1")]
-        SM["Secrets Manager<br/>cmap-prod-db-password & cmap-mcp/prod/credentials"]
-        CW["CloudWatch Alarms + SNS<br/>cmap-prod-db-alerts ($150 Budget)"]
-
-        S3 --> Ingest
-        SM -.->|"DB_PASSWORD"| Ingest
-        SM -.->|"uw_cmap_reader + MCP_API_KEY"| MCP_SVC
-        Ingest -->|"TLS :1433 (dbadmin)"| RDS
-        MCP_ALB -->|"HTTP :3001"| MCP_SVC
-        MCP_SVC -->|"TLS :1433 (uw_cmap_reader)"| RDS
-        RDS --> CW
+    subgraph ProdVPC["AWS prod VPC (cmap-vpc, us-west-2)"]
+        S3[(S3 Staging)] --> Ingest[cmap-ingest Spot]
+        Feeds[NOAA HMS & NIFC HTTPS] --> Ingest
+        Ingest -->|TLS :1433 dbadmin| RDS[(RDS SQL Server Web)]
+        RDS --> CW[CloudWatch + SNS + $150 Budget]
+        MCP_ALB[cmap-mcp-alb :443] --> MCP_SVC[cmap-mcp-service Spot]
+        MCP_SVC -->|TLS :1433 uw_cmap_reader| RDS
     end
 
-    subgraph External["UW CMAP & External AI Clients"]
-        UW_API["UW cmap-node-api<br/>(tblDataset_Servers)"]
-        UW_UI["UW CMAP Web Portal<br/>(cmap-react)"]
-        AI["AI / MCP Clients"]
-        UW_API <--> UW_UI
-    end
-
-    UW_API -->|"TLS :1433 (uw_cmap_reader)<br/>uw_allowed_cidrs allowlist"| RDS
-    AI -->|"HTTPS cmap.mcp.airfire.org/mcp"| MCP_ALB
+    UW[UW cmap-node-api] -->|TLS :1433 IP allowlist| RDS
+    AI[AI / MCP Clients] -->|HTTPS cmap.mcp.airfire.org| MCP_ALB
 ```
 
----
+## Key Architecture Trade-Offs
 
-## Related Documentation
+- **SQL Server Web over Express in `prod`:** SQL Server Express caps each database at 10 GB. Multi-year AirNow PM2.5 (`42.1M` rows) plus NOAA HMS active fires (`28.2M` rows) already reach `~11.9 GB`, so `prod` uses RDS `sqlserver-web` (`db.t3.medium`, `20–100 GB` autoscaling `gp3`) with KMS encryption, 30-day backups, and deletion protection.
+- **Public subnets + strict security groups instead of NAT Gateways / PrivateLink:** Two NAT Gateways or five Interface VPC Endpoints would add `$58–$65+/mo` in fixed charges to a `$150/mo` budget. Placing `prod` RDS and on-demand `FARGATE_SPOT` tasks in public subnets eliminates NAT and endpoint fees while keeping the trust boundary tight: `cmap-db-sg` restricts TCP `1433` strictly to `cmap-ecs-tasks-sg` and `var.uw_allowed_cidrs`, `rds.force_ssl = 1` rejects unencrypted connections, and `uw_cmap_reader` has read-only `db_datareader` + `EXECUTE` privileges.
+- **Single-VPC consolidation:** Sharing `prod`'s `cmap-vpc` with `dev` avoids maintaining duplicate networking stacks and simplifies cleanup when `dev` is torn down.
+- **Disabled Container Insights and optional 5-day `dev` TTL:** ECS Container Insights is turned off on both clusters to avoid per-metric CloudWatch fees, and `dev` is designed to be spun up on demand and destroyed when idle.
 
-- [Repository Layout Reference](../reference/repository-layout.md) — Exact directory tree, container ports, and environment variables.
-- [AWS Environments Reference](../reference/aws-environments.md) — Detailed resource inventory for `dev` and `prod`.
-- [Data Model and AirNow Explanation](data-model-and-airnow.md) — How observation, catalog, and analytics tables work together.
-- [CRESST Section 2.3 Materials](cresst-section-2-3-materials.md) — Fire and Smoke Data Node holdings and UW integration summary.
+## CI/CD and Promotion Flow
+
+All five workflows under `.github/workflows/` run on UW AWS CodeBuild GitHub runners and authenticate via **GitHub Actions OIDC** (`aws-actions/configure-aws-credentials@v6` assuming `cmap-github-actions-deploy-role` — no static AWS keys). Remote Terraform state lives in S3 (`cmap-terraform-state`) with native `.tflock` locking (`use_lockfile = true`).
+
+```mermaid
+flowchart LR
+    PR[PR to main: deploy/**] -->|terraform-ci.yml| Plan[fmt + module tests + plan]
+    Plan -->|workflow_dispatch| ApplyDev[terraform-cd.yml: dev or prod]
+    Plan -->|v* tag| ApplyProd[terraform-cd.yml: prod]
+    Ingest[main push / dispatch: DBIngest/**] -->|ingest-build-and-run.yml| RunIngest[ruff + ty + pytest + ECR + ECS RunTask]
+    MCP[PR / push / v* tag: cmap-mcp/**] -->|mcp-ci-cd.yml| RollMCP[typecheck + test + ECR + prod rollout]
+```
+
+- **Terraform CI (`terraform-ci.yml`):** On PRs touching `deploy/**`, runs `terraform fmt -check`, native `.tftest.hcl` unit tests for `networking` and `compute`, and `terraform plan` for `dev` and `prod`.
+- **Terraform CD (`terraform-cd.yml`):** Applies `dev` or `prod` via manual `workflow_dispatch`, and promotes `deploy/**` changes to `prod` on `v*` git tags.
+- **Terraform Destroy (`terraform-destroy.yml`):** Tears down `dev` or `prod` manually, and contains a 5-day TTL scheduled check for `dev` (currently paused while `dev` stays up for CRESST review).
+- **Ingest Runner (`ingest-build-and-run.yml`):** Runs `ruff`, `ty`, and `pytest`, builds and pushes `DBIngest/Dockerfile` to ECR, and optionally launches an ECS `FARGATE_SPOT` task.
+- **MCP Server CI/CD (`mcp-ci-cd.yml`):** Typechecks and tests `cmap-mcp`, pushes immutable `cmap-mcp:<sha>` images to ECR, and rolls `cmap-mcp-service` + verifies `/health` on `v*` tags or manual dispatch.
+
+See [Infrastructure Reference](../reference/infrastructure.md) for all module variables, workflow inputs, and cost estimates.

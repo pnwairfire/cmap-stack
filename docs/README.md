@@ -1,71 +1,33 @@
 # CMAP Stack Documentation
 
-Welcome to the `cmap-stack` documentation hub. Documentation is organized using the **Diátaxis** framework so you can find the right material based on what you are trying to accomplish.
+New to CMAP or looking to share a research dataset? Read [Start Here](START_HERE.md) first.
 
-> **New to CMAP?** Read [Start Here: Sharing Your Research Data Through CMAP](START_HERE.md) first for a plain-language overview of what a data node is, whether your data fits, the five steps to build one, and who you need.
+## Tutorials
 
----
+- [Local Quickstart](tutorials/local-quickstart.md) — Stand up the local Docker Compose stack, load 2025 AirNow data, and verify the API, web portal, and optional MCP server.
+- [Ingesting a Custom Dataset](tutorials/ingest-custom-dataset.md) — Plain-language guide (with an AI prompt template) for formatting and loading your own dataset.
 
-## How Documentation Is Organized
+## How-To Guides
 
-| Quadrant | Directory | Purpose | When to Use |
-| :--- | :--- | :--- | :--- |
-| **Tutorials** | `tutorials/` | Learning-oriented, guided lessons | You are new to CMAP and want a step-by-step walkthrough to get something working. |
-| **How-To Guides** | `how-to/` | Goal-oriented operational recipes | You have a specific task to complete (bootstrapping AWS, deploying, running ingest). |
-| **Reference** | `reference/` | Information-oriented specifications | You need exact directory layouts, environment variables, resource tables, or CLI/CI inputs. |
-| **Explanation** | `explanation/` | Understanding-oriented background | You want to understand why CMAP is structured this way, its data model, or its IaC design. |
+- [Use the MCP Server](how-to/use-mcp-server.md) — Run `cmap-mcp` locally or in AWS and connect Claude, Cursor, or Antigravity.
+- [Run Ingest Tasks](how-to/run-ingest-tasks.md) — Run `init_db.py`, AirNow, NOAA HMS fire/smoke, and NIFC perimeter loaders locally or on AWS ECS Fargate Spot.
+- [Deploy to AWS](how-to/deploy-to-aws.md) — Bootstrap an AWS account, deploy or destroy `local`, `dev`, and `prod`, and handle backup restores and secret rotation.
 
----
+## Explanation
 
-## Reading Paths by Role
+- [System Architecture & CI/CD](explanation/architecture.md) — Multi-repo layout, local vs. AWS `dev`/`prod` topologies, security/cost trade-offs, and GitHub OIDC promotion flow.
+- [Data Model & AirNow](explanation/data-model-and-airnow.md) — Opedia observation, catalog, analytics, and polygon overlay tables (`Visualize = 1` vs. `Visualize = 0`).
 
-### Developers
+## Reference
 
-1. [Local Quickstart Tutorial](tutorials/local-quickstart.md) — Clone the sibling repositories, configure `.env` files, start Docker Compose, and verify the API and UI.
-2. [Repository Layout Reference](reference/repository-layout.md) — Understand the multi-repo directory tree, container ports, and environment variables.
-3. [System Architecture Explanation](explanation/architecture.md) — Learn how `DB`, `DBIngest`, `cmap-node-api`, and `cmap-react` interact.
-4. [Data Model and AirNow Explanation](explanation/data-model-and-airnow.md) — Understand observation, catalog, and analytics tables.
+- [Infrastructure, Costs & CI/CD](reference/infrastructure.md) — `dev` vs. `prod` AWS inventory, cost breakdown, Terraform variables/outputs, GitHub Actions workflows, and secrets.
+- [Repository Layout & Config](reference/repository-layout.md) — Directory tree, sibling repositories, container ports, and `.env` / runtime environment variables.
+- [cmap-mcp Package README](../cmap-mcp/README.md) — Build/test commands and environment variables for the MCP server.
 
-### DevOps and Infrastructure Engineers
+## Project Reporting (CRESST)
 
-1. [Bootstrap AWS Infrastructure](how-to/bootstrap-aws.md) — Provision the hardened S3 state bucket (native locking), GitHub OIDC role, and ECR setup.
-2. [Deploy Environments](how-to/deploy-environments.md) — Manage `local`, `dev`, and `prod` via Terraform and GitHub Actions.
-3. [Run Ingest Tasks](how-to/run-ingest-tasks.md) — Execute `init_db.py` and `ingest_airnow.py` locally with `uv` or on AWS ECS Fargate Spot.
-4. [AWS Environments Reference](reference/aws-environments.md) and [Environment Costs Reference](reference/environment-costs.md) — Compare `dev` vs. `prod` resources and cost drivers.
-5. [Terraform and CI/CD Reference](reference/terraform-and-cicd.md) and [CI/CD and IaC Explanation](explanation/cicd-and-iac.md) — Workflow triggers, secrets, variables, and promotion model.
+Point-in-time materials for the UW College of the Environment CRESST Type 3 report live in `docs/cresst/`:
 
-### Non-Technical and Scientific Users
-
-1. [Start Here: Sharing Your Research Data Through CMAP](START_HERE.md) — Plain-language introduction to CMAP data nodes, the five steps to build one, and lessons learned.
-2. [Ingesting a Custom Dataset Tutorial](tutorials/ingest-custom-dataset.md) — Prepare and ingest your own scientific dataset into CMAP (including AI-assisted workflows).
-3. [Data Model and AirNow Explanation](explanation/data-model-and-airnow.md) — Learn how CMAP organizes observations, dataset metadata, and variables.
-4. [CRESST Section 2.3 Materials](explanation/cresst-section-2-3-materials.md) — Reference materials and AirNow coverage figures.
-
----
-
-## Complete Documentation Index
-
-### Tutorials (`tutorials/`)
-
-- [Local Quickstart](tutorials/local-quickstart.md) — Zero to a running local CMAP stack with Docker Compose and AirNow test data.
-- [Ingesting a Custom Dataset](tutorials/ingest-custom-dataset.md) — Guide for scientists and non-technical contributors preparing custom datasets.
-
-### How-To Guides (`how-to/`)
-
-- [Bootstrap AWS Infrastructure](how-to/bootstrap-aws.md) — One-time AWS account bootstrap for Terraform state, locks, OIDC, and ECR.
-- [Deploy Environments](how-to/deploy-environments.md) — Deploying, updating, and destroying `local`, `dev`, and `prod`.
-- [Run Ingest Tasks](how-to/run-ingest-tasks.md) — Running `DBIngest` tasks locally (`uv`) and remotely (AWS ECS Fargate Spot).
-
-### Reference (`reference/`)
-
-- [Repository Layout](reference/repository-layout.md) — Multi-repo structure, Docker Compose services/ports, and environment variables.
-- [AWS Environments](reference/aws-environments.md) — Detailed resource comparison between `dev` and `prod` (`enable_web_stack = false` in `prod`).
-- [Environment Costs](reference/environment-costs.md) — Cost drivers and estimates across local, `dev`, and `prod`.
-- [Terraform and CI/CD](reference/terraform-and-cicd.md) — Terraform CLI commands, module inputs/outputs, and GitHub Actions workflow reference.
-
-### Explanation (`explanation/`)
-
-- [System Architecture](explanation/architecture.md) — Multi-repo orchestrator pattern and local vs. AWS topologies.
-- [Data Model and AirNow](explanation/data-model-and-airnow.md) — Observation, catalog (`tblDatasets`, `tblVariables`), and analytics (`tblDataset_Stats`, `tblKeywords`) tables.
-- [CI/CD and IaC Design](explanation/cicd-and-iac.md) — GitHub Actions OIDC authentication and `dev`/`prod` promotion model.
-- [CRESST Section 2.3 Materials](explanation/cresst-section-2-3-materials.md) — CRESST reporting materials and AirNow coverage figure.
+- [CRESST Section 2.2 & 2.3 Materials](cresst/cresst-section-2-3-materials.md) — Report tables, architecture diagrams, UW integration reference, and AirNow coverage figure.
+- [CRESST Spinup Brief](cresst/cresst-spinup-brief.md) — High-level deliverable overview for project leads.
+- [CRESST Deliverables Summary](cresst/cresst-deliverables-summary.md) and [Full Verification Report](cresst/cresst-deliverables-report.md) — Verification results and browser test screenshots.
