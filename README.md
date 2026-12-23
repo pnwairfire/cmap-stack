@@ -2,6 +2,8 @@
 
 The Simons Collaborative Marine Atlas Project (CMAP) is an open-source data catalog, ingestion pipeline, and interactive visualization platform for multi-dimensional oceanographic and atmospheric datasets. `cmap-stack` is the top-level orchestrator repository maintained by PNW AirFire to run the full CMAP stack locally with Docker Compose and deploy its cloud infrastructure to AWS with Terraform and GitHub Actions.
 
+> **New to CMAP or sharing a research dataset?** Start with [Start Here: Sharing Your Research Data Through CMAP](docs/START_HERE.md) for a plain-language introduction, the five steps to build a data node, and links to each guide.
+
 ---
 
 ## Architecture Overview
@@ -89,6 +91,9 @@ See the [Deployment Guide](deploy/README.md) for environment details and CLI com
 ## Documentation
 
 All repository documentation is organized under [docs/](docs/README.md) using the **Diátaxis** framework:
+
+- **Start Here**:
+  - [Start Here: Sharing Your Research Data Through CMAP](docs/START_HERE.md) — Plain-language introduction: what a data node is, whether your data fits, the five steps to build one, who you need, and lessons learned.
 
 - **Tutorials** (learning-oriented):
   - [Local Quickstart](docs/tutorials/local-quickstart.md) — Set up and run the full CMAP stack locally.

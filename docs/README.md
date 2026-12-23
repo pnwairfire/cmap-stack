@@ -2,6 +2,8 @@
 
 Welcome to the `cmap-stack` documentation hub. Documentation is organized using the **Diátaxis** framework so you can find the right material based on what you are trying to accomplish.
 
+> **New to CMAP?** Read [Start Here: Sharing Your Research Data Through CMAP](START_HERE.md) first for a plain-language overview of what a data node is, whether your data fits, the five steps to build one, and who you need.
+
 ---
 
 ## How Documentation Is Organized
@@ -34,9 +36,10 @@ Welcome to the `cmap-stack` documentation hub. Documentation is organized using 
 
 ### Non-Technical and Scientific Users
 
-1. [Ingesting a Custom Dataset Tutorial](tutorials/ingest-custom-dataset.md) — Prepare and ingest your own scientific dataset into CMAP (including AI-assisted workflows).
-2. [Data Model and AirNow Explanation](explanation/data-model-and-airnow.md) — Learn how CMAP organizes observations, dataset metadata, and variables.
-3. [CRESST Section 2.3 Materials](explanation/cresst-section-2-3-materials.md) — Reference materials and AirNow coverage figures.
+1. [Start Here: Sharing Your Research Data Through CMAP](START_HERE.md) — Plain-language introduction to CMAP data nodes, the five steps to build one, and lessons learned.
+2. [Ingesting a Custom Dataset Tutorial](tutorials/ingest-custom-dataset.md) — Prepare and ingest your own scientific dataset into CMAP (including AI-assisted workflows).
+3. [Data Model and AirNow Explanation](explanation/data-model-and-airnow.md) — Learn how CMAP organizes observations, dataset metadata, and variables.
+4. [CRESST Section 2.3 Materials](explanation/cresst-section-2-3-materials.md) — Reference materials and AirNow coverage figures.
 
 ---
 

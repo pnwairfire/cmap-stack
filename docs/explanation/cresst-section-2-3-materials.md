@@ -33,15 +33,15 @@ flowchart LR
 ```mermaid
 flowchart LR
     subgraph AirFire_Data["Data Sources and Ingestion"]
-        S3[("AirFire S3 Staging &<br/>AWS Open Data S3")]
-        HMS["NOAA HMS Daily<br/>Fire Detections (HTTPS)"]
+        S3[("AirFire S3 Staging & AWS Open Data S3<br/>Air Quality Observations (EPA AirNow)")]
+        HTTPS["Federal HTTPS Feeds<br/>NOAA HMS Fire Detections & Smoke Plumes<br/>NIFC WFIGS Fire Perimeters"]
         ECS["AWS ECS Fargate Spot<br/>(cmap-ingest: uv + boto3 + pyodbc + RDS CA)"]
         S3 --> ECS
-        HMS --> ECS
+        HTTPS --> ECS
     end
 
     subgraph AirFire_AWS["AirFire AWS Account (us-west-2)"]
-        RDS[("AWS RDS SQL Server Web<br/>Opedia Database (tblAirNow, tblHMS_Fire_Points)<br/>KMS Encrypted · Enforced TLS (rds.force_ssl=1)<br/>30-Day Backups · Deletion Protection")]
+        RDS[("AWS RDS SQL Server Web<br/>Opedia Database (tblAirNow, tblHMS_Fire_Points,<br/>tblFire_Perimeters, tblHMS_Smoke_Plumes)<br/>KMS Encrypted · Enforced TLS (rds.force_ssl=1)<br/>30-Day Backups · Deletion Protection")]
         CW["CloudWatch Alarms & SNS<br/>(FreeStorage, CPU, Connections, $150 Budget)"]
         ECS -- "TLS :1433 (dbadmin)" --> RDS
         RDS --> CW
@@ -57,6 +57,8 @@ flowchart LR
     API -- "TLS :1433 (uw_cmap_reader)<br/>Strict UW IP Allowlist" --> RDS
     MCP -- "TLS :1433 (uw_cmap_reader)" --> RDS
 ```
+
+Rendered report figures: [fig2_architecture.png](../figures/fig2_architecture.png) (split by S3 vs. HTTPS transport) and [fig2_architecture_sim_s3.png](../figures/fig2_architecture_sim_s3.png) (alternate S3 data-source label variant).
 
 ---
 
