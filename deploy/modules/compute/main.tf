@@ -399,8 +399,8 @@ resource "aws_ecs_task_definition" "db" {
   family                   = "cmap-db-dev"
   network_mode             = "awsvpc"
   requires_compatibilities = ["FARGATE"]
-  cpu                      = "512"
-  memory                   = "2048"
+  cpu                      = "1024"
+  memory                   = "4096"
   execution_role_arn       = aws_iam_role.ecs_execution.arn
   task_role_arn            = aws_iam_role.ecs_task.arn
 
@@ -417,7 +417,8 @@ resource "aws_ecs_task_definition" "db" {
       ]
       environment = [
         { name = "ACCEPT_EULA", value = "Y" },
-        { name = "MSSQL_SA_PASSWORD", value = var.mssql_sa_password }
+        { name = "MSSQL_SA_PASSWORD", value = var.mssql_sa_password },
+        { name = "MSSQL_MEMORY_LIMIT_MB", value = "3072" }
       ]
       mountPoints = [
         {
